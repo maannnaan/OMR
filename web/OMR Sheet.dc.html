@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Geist+Mono:wght@400;500&family=Caveat:wght@500;600&display=swap" rel="stylesheet"><style>body{margin:0}a{color:#111}a:hover{color:#555}</style></helmet>
+<div style="width:820px;background:#fff;position:relative;padding:40px 52px 60px;box-sizing:border-box;font-family:'Hind Siliguri',system-ui,sans-serif;color:#111">
+<span style="position:absolute;left:14px;top:14px;width:30px;height:30px;background:#111"></span>
+<span style="position:absolute;left:52px;top:14px;width:12px;height:12px;background:#111"></span>
+<span style="position:absolute;right:14px;top:14px;width:30px;height:30px;background:#111"></span>
+<span style="position:absolute;left:14px;bottom:14px;width:30px;height:30px;background:#111"></span>
+<span style="position:absolute;right:14px;bottom:14px;width:30px;height:30px;background:#111"></span>
+<div style="display:grid;grid-template-columns:90px 1fr 90px;gap:12px;align-items:center">
+<div></div>
+<div style="text-align:center;display:flex;flex-direction:column;gap:2px">
+<div style="font-size:22px;font-weight:700;line-height:1.25;text-wrap:balance">{{ inst }}</div>
+<div style="font-size:16px;font-weight:600;color:#333">{{ exam }}</div>
+<div style="font-size:13px;color:#6b7079">{{ instr }}</div>
+</div>
+<div></div>
+</div>
+<sc-if value="{{ showName }}" hint-placeholder-val="{{ true }}">
+<div style="display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center;border:1px solid #e1e3e8;background:#f8f9fb;padding:8px 10px;margin-top:14px">
+<span style="font-size:13px">{{ tName }}</span><span style="height:22px;border:1px solid #d5d8de;background:#fff;font:600 20px/20px 'Caveat',cursive;color:#1d3a8a;padding-left:8px;overflow:hidden;white-space:nowrap">{{ wName }}</span>
+<span style="font-size:13px">{{ tClass }}</span><span style="height:22px;border:1px solid #d5d8de;background:#fff;font:600 20px/20px 'Caveat',cursive;color:#1d3a8a;padding-left:8px;overflow:hidden;white-space:nowrap">{{ wClass }}</span>
+</div>
+</sc-if>
+<div style="display:flex;gap:12px;margin-top:14px;align-items:stretch">
+<sc-for list="{{ idPanels }}" as="p" hint-placeholder-count="2">
+<div style="flex:none;border:1px solid #c9ccd3;border-radius:3px;padding:6px 8px 8px;background:#fbfbfc">
+<div style="border:1px solid #c9ccd3;text-align:center;font-size:12px;padding:2px 0;background:#fff">{{ p.title }}</div>
+<div style="display:flex;border-left:1px solid #c9ccd3;margin-bottom:8px;background:#fff">
+<sc-for list="{{ p.cols }}" as="c" hint-placeholder-count="3"><span style="width:28px;height:22px;border:1px solid #c9ccd3;border-left:none;border-top:none;box-sizing:border-box;display:flex;align-items:center;justify-content:center;font:600 20px/1 'Caveat',cursive;color:#1d3a8a">{{ c.w }}</span></sc-for>
+</div>
+<div style="display:flex;gap:6px;padding-left:3px">
+<sc-for list="{{ p.cols }}" as="c" hint-placeholder-count="3">
+<div style="display:flex;flex-direction:column;gap:6px">
+<sc-for list="{{ c.cells }}" as="d" hint-placeholder-count="10"><span style="width:22px;height:22px;border-radius:11px;border:1.3px solid {{ d.bc }};background:{{ d.bg }};color:{{ d.fg }};box-sizing:border-box;display:flex;align-items:center;justify-content:center;font:500 10px 'Geist Mono',monospace">{{ d.l }}</span></sc-for>
+</div>
+</sc-for>
+</div>
+</div>
+</sc-for>
+<div style="flex:1;min-width:0;border:1px solid #c9ccd3;border-radius:3px;display:flex;flex-direction:column">
+<div style="text-align:center;font-size:14px;font-weight:500;padding:9px;border-bottom:1px solid #c9ccd3;background:#f6f7f9">{{ tAns }}</div>
+<div style="display:flex;flex:1">
+<sc-for list="{{ ansCols }}" as="col" hint-placeholder-count="3">
+<div style="flex:1;display:flex;flex-direction:column;gap:6px;padding:9px 6px;border-left:{{ col.bl }}">
+<sc-for list="{{ col.rows }}" as="r" hint-placeholder-count="10">
+<div style="display:flex;align-items:center;gap:4px;height:22px">
+<span style="width:28px;font-size:11px;color:#8a8f98;text-align:right;margin-right:3px">{{ r.num }}</span>
+<sc-for list="{{ r.b }}" as="b" hint-placeholder-count="4"><span style="width:22px;height:22px;border-radius:11px;border:1.3px solid {{ b.bc }};background:{{ b.bg }};color:{{ b.fg }};box-sizing:border-box;display:flex;align-items:center;justify-content:center;font-size:11px;line-height:1">{{ b.l }}</span></sc-for>
+</div>
+</sc-for>
+</div>
+</sc-for>
+<div style="width:20px;flex:none;display:flex;flex-direction:column;gap:6px;padding:9px 0;border-left:1px solid #e1e3e8;align-items:center">
+<sc-for list="{{ timing }}" as="t" hint-placeholder-count="10"><span style="height:22px;display:flex;align-items:center"><span style="width:10px;height:6px;background:#111"></span></span></sc-for>
+</div>
+</div>
+</div>
+</div>
+<div style="text-align:center;margin-top:16px;font-size:12px;color:#6b7079">{{ warn }}</div>
+<div style="text-align:center;margin-top:4px;font:400 10px 'Geist Mono',monospace;color:#8a8f98">{{ footer }}</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:820,&quot;height&quot;:760},&quot;institution&quot;:{&quot;editor&quot;:&quot;text&quot;,&quot;default&quot;:&quot;Jalalabad Cantonment Public School &amp; College&quot;,&quot;tsType&quot;:&quot;string&quot;},&quot;examName&quot;:{&quot;editor&quot;:&quot;text&quot;,&quot;default&quot;:&quot;Physics · Unit 3 Quiz&quot;,&quot;tsType&quot;:&quot;string&quot;},&quot;questions&quot;:{&quot;editor&quot;:&quot;range&quot;,&quot;min&quot;:5,&quot;max&quot;:100,&quot;step&quot;:5,&quot;default&quot;:30,&quot;tsType&quot;:&quot;number&quot;},&quot;options&quot;:{&quot;editor&quot;:&quot;range&quot;,&quot;min&quot;:2,&quot;max&quot;:6,&quot;step&quot;:1,&quot;default&quot;:4,&quot;tsType&quot;:&quot;number&quot;},&quot;labelStyle&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;A B C&quot;,&quot;ক খ গ&quot;,&quot;1 2 3&quot;],&quot;default&quot;:&quot;A B C&quot;,&quot;tsType&quot;:&quot;string&quot;},&quot;language&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;English&quot;,&quot;Bangla&quot;],&quot;default&quot;:&quot;English&quot;,&quot;tsType&quot;:&quot;string&quot;},&quot;rollDigits&quot;:{&quot;editor&quot;:&quot;range&quot;,&quot;min&quot;:0,&quot;max&quot;:8,&quot;step&quot;:1,&quot;default&quot;:3,&quot;tsType&quot;:&quot;number&quot;},&quot;setCode&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;tsType&quot;:&quot;boolean&quot;},&quot;nameFields&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;tsType&quot;:&quot;boolean&quot;},&quot;examCode&quot;:{&quot;editor&quot;:&quot;text&quot;,&quot;default&quot;:&quot;&quot;,&quot;tsType&quot;:&quot;string&quot;},&quot;scan&quot;:{&quot;editor&quot;:null,&quot;default&quot;:null,&quot;tsType&quot;:&quot;object&quot;}}">
+class Component extends DCLogic {
+  renderVals() {
+    const p = this.props;
+    const bn = (p.language ?? 'English') === 'Bangla';
+    const n = Math.max(1, Math.min(200, +(p.questions ?? 30)));
+    const opts = Math.max(2, Math.min(6, +(p.options ?? 4)));
+    const ls = p.labelStyle ?? 'A B C';
+    const LAB = ls === 'ক খ গ' ? ['ক','খ','গ','ঘ','ঙ','চ'] : ls === '1 2 3' ? ['1','2','3','4','5','6'] : ['A','B','C','D','E','F'];
+    const BD = '০১২৩৪৫৬৭৮৯';
+    const num = (x) => bn ? String(x).replace(/\d/g, d => BD[d]) : String(x);
+    const roll = Math.max(0, Math.min(8, +(p.rollDigits ?? 3)));
+    const showSet = p.setCode ?? true;
+    const T = bn ? { name: 'নাম', cls: 'শ্রেণী', roll: 'রোল', set: 'সেট কোড', ans: 'উত্তর', instr: 'কালো কলম দিয়ে বৃত্তগুলো সম্পূর্ণ ভরাট করুন', warn: 'কোণার কালো চিহ্নের কাছে কিছু লিখবেন না বা দাগ দেবেন না' }
+                 : { name: 'Name', cls: 'Class', roll: 'Roll no.', set: 'Set code', ans: 'Answers', instr: 'Use a black pen. Fill each bubble completely — no ticks or crosses.', warn: 'Do not write or mark near the black corner squares or the side bars.' };
+    // scan: optional filled-in marks { answers:[{m:[optIdx…], c}], roll, set, rollC, setC, written:{name, cls, roll, set} }
+    const sc = p.scan || null, wr = (sc && sc.written) || {};
+    const OFF = { bg: 'transparent', bc: '#9aa0a8', fg: '#6b7079' };
+    const ON = (c) => ({ bg: c || '#1c1b19', bc: c || '#1c1b19', fg: c || '#1c1b19' });
+    const FAINT = { bg: '#cfccc6', bc: '#b4b0a8', fg: '#cfccc6' };   // an erased mark — still visible, ignored by the reader
+    // extra: [{c: column, d: digit}] — a second bubble filled in the same column (shown amber)
+    const digitCols = (k, read, written, c, extra) => Array.from({ length: k }, (_, ci) => ({
+      w: written ? String(written[ci] ?? '') : '',
+      cells: Array.from({ length: 10 }, (_, d) => {
+        const dbl = extra && extra.some(x => x.c === ci && x.d === String(d));
+        return { l: String(d), ...(dbl ? ON('oklch(0.62 0.13 70)') : read && read[ci] === String(d) ? ON(c) : OFF) };
+      }),
+    }));
+    const idPanels = [];
+    if (roll > 0) idPanels.push({ title: T.roll, cols: digitCols(roll, sc && sc.roll, wr.roll, sc && sc.rollC, sc && sc.rollX) });
+    if (showSet) idPanels.push({ title: T.set, cols: digitCols(3, sc && sc.set, wr.set, sc && sc.setC, sc && sc.setX) });
+    const idW = idPanels.reduce((w, pn) => w + pn.cols.length * 28 + 22 + 12, 0);
+    const answerW = 716 - idW;
+    const colW = 44 + opts * 26;
+    const cols = Math.max(1, Math.min(Math.floor(answerW / colW), Math.ceil(n / 10)));
+    const per = Math.ceil(n / cols);
+    const ansCols = Array.from({ length: cols }, (_, c) => ({
+      bl: c ? '1px solid #e1e3e8' : 'none',
+      rows: Array.from({ length: Math.min(per, n - c * per) }, (_, r) => {
+        const q = c * per + r, a = sc && sc.answers && sc.answers[q];
+        return { num: num(String(q + 1).padStart(2, '0')) + '.', b: LAB.slice(0, opts).map((l, j) => ({ l, ...(a && a.f && a.f.includes(j) ? FAINT : a && a.m && a.m.includes(j) ? ON(a.c) : OFF) })) };
+      }),
+    })).filter(c => c.rows.length);
+    const exam = p.examName ?? 'Physics · Unit 3 Quiz';
+    let h = 0; for (const ch of exam + n + opts) h = (h * 31 + ch.charCodeAt(0)) % 9000;
+    const code = p.examCode || 'EX-' + (1000 + h);
+    return {
+      inst: p.institution ?? 'Jalalabad Cantonment Public School & College', exam, instr: T.instr, code,
+      showName: p.nameFields ?? true, tName: T.name, tClass: T.cls, tAns: T.ans, wName: wr.name || '', wClass: wr.cls || '',
+      idPanels, ansCols, warn: T.warn, timing: Array.from({ length: per }, (_, i) => ({ i })),
+      footer: `${code} · ${n} questions × ${opts} options · do not fold or staple`,
+    };
+  }
+}
+</script>
+</body>
+</html>

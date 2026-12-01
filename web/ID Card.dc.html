@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ID Card</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@500&family=Caveat:wght@600&display=swap" rel="stylesheet"><style>body{margin:0}</style></helmet>
+<div style="width:600px;height:378px;border-radius:26px;position:relative;overflow:hidden;background:{{ bg }};filter:{{ flt }};font-family:'Geist',system-ui,sans-serif;color:#1f2a2a;box-sizing:border-box">
+<div style="position:absolute;inset:0;background:repeating-radial-gradient(circle at 78% 34%,rgba(31,111,106,.07) 0 2px,transparent 2px 10px);pointer-events:none"></div>
+<sc-if value="{{ front }}" hint-placeholder-val="{{ true }}">
+<div style="position:relative;height:72px;background:#1f6f6a;display:flex;align-items:center;gap:14px;padding:0 26px;color:#fff">
+<span style="width:44px;height:44px;border-radius:22px;border:3px solid rgba(255,255,255,.85);box-sizing:border-box;flex:none"></span>
+<div><div style="font:700 21px/1.1 'Geist',sans-serif;letter-spacing:.1em">IDENTITY CARD</div><div style="font-size:12px;opacity:.8;letter-spacing:.08em;margin-top:2px">SAMPLE · DEMO ONLY</div></div>
+</div>
+<div style="position:relative;display:flex;gap:24px;padding:24px 26px">
+<div style="width:140px;height:180px;border-radius:10px;background:#cdd7d5;position:relative;overflow:hidden;flex:none">
+<span style="position:absolute;left:42px;top:30px;width:56px;height:56px;border-radius:28px;background:#9fb0ad"></span>
+<span style="position:absolute;left:18px;top:98px;width:104px;height:110px;border-radius:52px 52px 0 0;background:#9fb0ad"></span>
+</div>
+<div style="flex:1;display:flex;flex-direction:column;gap:12px;padding-top:4px">
+<sc-for list="{{ fields }}" as="f" hint-placeholder-count="3">
+<div><div style="font:600 11px 'Geist',sans-serif;letter-spacing:.08em;color:#5d6b6a;text-transform:uppercase">{{ f.l }}</div><div style="height:12px;border-radius:3px;background:#2b3534;margin-top:5px;width:{{ f.w }}"></div></div>
+</sc-for>
+<div><div style="font:600 11px 'Geist',sans-serif;letter-spacing:.08em;color:#5d6b6a">ID NO.</div><div style="font:500 22px 'Geist Mono',monospace;letter-spacing:.12em;margin-top:2px;color:#1f2a2a">•••• ••• ••••</div></div>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{ back }}" hint-placeholder-val="{{ false }}">
+<div style="position:relative;height:18px;background:#1f6f6a"></div>
+<div style="position:relative;padding:24px 28px 0;display:flex;flex-direction:column;gap:12px">
+<div style="font:600 11px 'Geist',sans-serif;letter-spacing:.08em;color:#5d6b6a">ADDRESS</div>
+<sc-for list="{{ addr }}" as="a" hint-placeholder-count="3"><div style="height:11px;border-radius:3px;background:#2b3534;width:{{ a.w }}"></div></sc-for>
+<div style="display:flex;justify-content:space-between;align-items:flex-end;margin-top:6px">
+<div><div style="font:600 11px 'Geist',sans-serif;letter-spacing:.08em;color:#5d6b6a">HOLDER'S SIGNATURE</div><div style="font:600 34px/1 'Caveat',cursive;color:#1d3a8a;margin-top:4px">Signature</div></div>
+<span style="width:64px;height:64px;border-radius:32px;border:3px solid rgba(31,111,106,.5);box-sizing:border-box"></span>
+</div>
+</div>
+<div style="position:absolute;left:28px;right:28px;bottom:26px;height:54px;display:flex;align-items:stretch;gap:3px">
+<sc-for list="{{ code }}" as="c" hint-placeholder-count="30"><span style="width:{{ c.w }};background:#1f2a2a"></span></sc-for>
+</div>
+</sc-if>
+<sc-if value="{{ shade }}" hint-placeholder-val="{{ false }}"><div style="position:absolute;inset:0;background:linear-gradient(125deg,rgba(255,255,255,.18),rgba(0,0,0,0) 40%,rgba(0,0,0,.14));pointer-events:none"></div></sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":600,"height":378},"side":{"editor":"enum","options":["front","back"],"default":"front","tsType":"string"},"filter":{"editor":"enum","options":["original","enhanced","gray","bw"],"default":"enhanced","tsType":"string"}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const side = this.props.side || 'front', f = this.props.filter || 'enhanced';
+    const F = {
+      original: { bg: '#e6ece7', flt: 'none', shade: true },
+      enhanced: { bg: '#f3f8f5', flt: 'contrast(1.08) saturate(1.15)', shade: false },
+      gray: { bg: '#f3f8f5', flt: 'grayscale(1) contrast(1.05)', shade: false },
+      bw: { bg: '#ffffff', flt: 'grayscale(1) contrast(2.2) brightness(1.1)', shade: false },
+    }[f] || {};
+    const widths = [88, 3, 5, 2, 4, 2, 6, 3, 2, 5, 3, 2, 4, 7, 2, 3, 5, 2, 3, 6, 2, 4, 3, 2, 5, 3, 6, 2, 4, 3];
+    return {
+      front: side !== 'back', back: side === 'back', bg: F.bg, flt: F.flt, shade: F.shade,
+      fields: [['Name', '78%'], ['Father’s name', '64%'], ['Date of birth', '40%']].map(([l, w]) => ({ l, w })),
+      addr: ['92%', '84%', '58%'].map(w => ({ w })),
+      code: widths.slice(1).map(w => ({ w: w + 'px' })),
+    };
+  }
+}
+</script>
+</body>
+</html>

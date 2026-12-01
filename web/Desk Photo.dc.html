@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Desk Photo</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0}</style></helmet>
+<!-- a simulated camera frame: a paper or card lying on a cluttered desk, warped by a perspective transform -->
+<div style="width:350px;height:470px;position:relative;overflow:hidden;background:{{ wood }}">
+<div style="position:absolute;inset:0;background:radial-gradient(120% 90% at 40% 30%,rgba(255,240,210,.18),rgba(0,0,0,.35))"></div>
+<span style="position:absolute;left:{{ mug.x }};top:{{ mug.y }};width:110px;height:110px;border-radius:55px;background:#e9e4dc;box-shadow:6px 10px 18px rgba(0,0,0,.45)"><span style="position:absolute;left:14px;top:14px;width:82px;height:82px;border-radius:41px;background:radial-gradient(circle at 40% 40%,#6b4128,#3a2214)"></span><span style="position:absolute;right:-26px;top:38px;width:34px;height:34px;border:9px solid #e9e4dc;border-radius:17px;border-left-color:transparent"></span></span>
+<span style="position:absolute;left:{{ note.x }};top:{{ note.y }};width:86px;height:86px;background:#f7d84a;transform:rotate({{ note.r }});box-shadow:3px 6px 10px rgba(0,0,0,.3)"><span style="position:absolute;left:12px;top:22px;width:56px;height:4px;background:rgba(60,50,0,.35);border-radius:2px"></span><span style="position:absolute;left:12px;top:34px;width:44px;height:4px;background:rgba(60,50,0,.35);border-radius:2px"></span></span>
+<span style="position:absolute;left:{{ pen.x }};top:{{ pen.y }};width:170px;height:11px;border-radius:6px;background:linear-gradient(#2b4a9a,#1a2f66);transform:rotate({{ pen.r }});box-shadow:2px 5px 8px rgba(0,0,0,.4)"><span style="position:absolute;right:-14px;top:2px;width:16px;height:7px;background:#c9c9c9;clip-path:polygon(0 0,100% 50%,0 100%)"></span><span style="position:absolute;left:18px;top:-3px;width:46px;height:4px;background:#c9c9c9;border-radius:2px"></span></span>
+<div style="position:absolute;left:0;top:0;width:{{ w }};height:{{ h }};transform-origin:0 0;transform:{{ tf }};box-shadow:0 8px 24px rgba(0,0,0,.45);border-radius:{{ radius }};overflow:hidden">
+<div style="zoom:{{ z }};width:600px">
+<sc-if value="{{ isDoc }}" hint-placeholder-val="{{ true }}"><dc-import name="Doc Page" kind="doc" variant="{{ variant }}" filter="original" hint-size="600px,848px"></dc-import></sc-if>
+<sc-if value="{{ isCard }}" hint-placeholder-val="{{ false }}"><dc-import name="ID Card" side="{{ side }}" filter="original" hint-size="600px,378px"></dc-import></sc-if>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":350,"height":470},"tf":{"editor":null,"default":"none","tsType":"string"},"pw":{"editor":null,"default":240,"tsType":"number"},"ph":{"editor":null,"default":339,"tsType":"number"},"side":{"editor":"enum","options":["doc","front","back"],"default":"doc","tsType":"string"},"variant":{"editor":"int","default":0,"tsType":"number"},"scene":{"editor":null,"default":null,"tsType":"object"}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const p = this.props, side = p.side || 'doc', sc = p.scene || {};
+    const pw = +(p.pw ?? 240), ph = +(p.ph ?? 339);
+    const woods = [
+      'repeating-linear-gradient(96deg,#7a5537 0 7px,#845e3f 7px 17px,#6e4b30 17px 24px)',
+      'repeating-linear-gradient(88deg,#8a6a4a 0 9px,#93724f 9px 20px,#7d5f41 20px 27px)',
+      'repeating-linear-gradient(92deg,#5d4433 0 6px,#674c39 6px 15px,#543d2e 15px 22px)',
+    ];
+    const at = (o, d) => ({ x: (o ? o[0] : d[0]) + 'px', y: (o ? o[1] : d[1]) + 'px', r: (o ? o[2] : d[2]) + 'deg' });
+    return {
+      wood: woods[(sc.wood || 0) % woods.length],
+      mug: at(sc.mug, [250, -30, 0]), note: at(sc.note, [-20, 380, -12]), pen: at(sc.pen, [190, 400, -28]),
+      w: pw + 'px', h: ph + 'px', tf: p.tf || 'none', z: pw / 600,
+      radius: side === 'doc' ? '2px' : (pw * 26 / 600).toFixed(1) + 'px',
+      isDoc: side === 'doc', isCard: side !== 'doc', side, variant: p.variant ?? 0,
+    };
+  }
+}
+</script>
+</body>
+</html>

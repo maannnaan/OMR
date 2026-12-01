@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Document Page</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Caveat:wght@600&display=swap" rel="stylesheet"><style>body{margin:0}</style></helmet>
+<div style="width:600px;height:848px;position:relative;overflow:hidden;background:{{ bg }};filter:{{ flt }};font-family:'Geist',system-ui,sans-serif;color:#222;box-sizing:border-box">
+<sc-if value="{{ isDoc }}" hint-placeholder-val="{{ true }}">
+<div style="padding:56px 54px;display:flex;flex-direction:column;gap:22px">
+<sc-for list="{{ blocks }}" as="b" hint-placeholder-count="5">
+<div>
+<sc-if value="{{ b.title }}" hint-placeholder-val="{{ false }}"><div style="font-size:32px;font-weight:700;letter-spacing:-0.02em;line-height:1.1">{{ b.text }}</div><div style="width:64px;height:5px;border-radius:3px;background:#1f6f6a;margin-top:12px"></div></sc-if>
+<sc-if value="{{ b.meta }}" hint-placeholder-val="{{ false }}"><div style="display:flex;gap:10px"><span style="height:8px;width:120px;border-radius:4px;background:#9a9a9a"></span><span style="height:8px;width:80px;border-radius:4px;background:#c4c4c4"></span></div></sc-if>
+<sc-if value="{{ b.para }}" hint-placeholder-val="{{ true }}"><div style="display:flex;flex-direction:column;gap:12px;padding-left:{{ b.indent }}"><sc-for list="{{ b.lines }}" as="l" hint-placeholder-count="4"><div style="display:flex;align-items:center;gap:10px"><sc-if value="{{ l.dot }}" hint-placeholder-val="{{ false }}"><span style="width:8px;height:8px;border-radius:4px;background:#1f6f6a;flex:none"></span></sc-if><span style="height:9px;border-radius:4px;background:#2c2c2c;opacity:.8;width:{{ l.w }}"></span></div></sc-for></div></sc-if>
+<sc-if value="{{ b.table }}" hint-placeholder-val="{{ false }}"><div style="border:2px solid #333;border-radius:4px;overflow:hidden"><sc-for list="{{ b.rows }}" as="r" hint-placeholder-count="6"><div style="display:grid;grid-template-columns:repeat(6,minmax(0,1fr));border-bottom:1px solid #999;background:{{ r.bg }}"><sc-for list="{{ r.cells }}" as="c" hint-placeholder-count="6"><div style="height:46px;border-right:1px solid #bbb;display:flex;align-items:center;padding:0 8px"><span style="height:7px;border-radius:3px;background:#333;opacity:.7;width:{{ c.w }}"></span></div></sc-for></div></sc-for></div></sc-if>
+<sc-if value="{{ b.field }}" hint-placeholder-val="{{ false }}"><div><span style="display:block;height:7px;width:{{ b.lw }};border-radius:3px;background:#8a8a8a"></span><div style="height:36px;border:1.5px solid #555;border-radius:4px;margin-top:8px"></div></div></sc-if>
+<sc-if value="{{ b.checks }}" hint-placeholder-val="{{ false }}"><div style="display:flex;gap:30px"><sc-for list="{{ b.items }}" as="c" hint-placeholder-count="3"><div style="display:flex;align-items:center;gap:8px"><span style="width:20px;height:20px;border:2px solid #444;border-radius:3px;background:{{ c.fill }}"></span><span style="height:7px;width:70px;border-radius:3px;background:#666"></span></div></sc-for></div></sc-if>
+<sc-if value="{{ b.diagram }}" hint-placeholder-val="{{ false }}"><div style="position:relative;height:170px;border:1.5px dashed #888;border-radius:8px"><span style="position:absolute;left:46%;top:18px;width:36px;height:132px;border:3px solid #1f6f6a;border-radius:50%"></span><span style="position:absolute;left:8%;top:84px;width:84%;height:2px;background:#555"></span><span style="position:absolute;left:12%;top:56px;width:36%;height:2px;background:#c0392b;transform:rotate(9deg);transform-origin:left"></span><span style="position:absolute;left:52%;top:84px;width:32%;height:2px;background:#c0392b;transform:rotate(-12deg);transform-origin:left"></span></div></sc-if>
+<sc-if value="{{ b.cols }}" hint-placeholder-val="{{ false }}"><div style="display:grid;grid-template-columns:1fr 1fr;gap:28px"><sc-for list="{{ b.colLines }}" as="cl" hint-placeholder-count="2"><div style="display:flex;flex-direction:column;gap:12px"><sc-for list="{{ cl.lines }}" as="l" hint-placeholder-count="6"><span style="height:9px;border-radius:4px;background:#2c2c2c;opacity:.8;width:{{ l.w }}"></span></sc-for></div></sc-for></div></sc-if>
+<sc-if value="{{ b.sig }}" hint-placeholder-val="{{ false }}"><div style="display:flex;justify-content:flex-end"><div style="width:200px;text-align:center"><div style="font:600 36px/1 'Caveat',cursive;color:#1d3a8a">Signature</div><div style="height:1.5px;background:#555;margin-top:4px"></div></div></div></sc-if>
+</div>
+</sc-for>
+</div>
+</sc-if>
+<sc-if value="{{ isId }}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:56px">
+<div style="width:390px;height:246px;border-radius:17px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.18)"><div style="zoom:0.65;width:600px"><dc-import name="ID Card" side="front" filter="{{ f }}" hint-size="600px,378px"></dc-import></div></div>
+<div style="width:390px;height:246px;border-radius:17px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.18)"><div style="zoom:0.65;width:600px"><dc-import name="ID Card" side="back" filter="{{ f }}" hint-size="600px,378px"></dc-import></div></div>
+</div>
+</sc-if>
+<sc-if value="{{ shade }}" hint-placeholder-val="{{ false }}"><div style="position:absolute;inset:0;background:radial-gradient(130% 90% at 30% 20%,rgba(255,255,255,0) 40%,rgba(80,60,20,.18));pointer-events:none"></div></sc-if>
+<sc-if value="{{ hasNum }}" hint-placeholder-val="{{ false }}"><div style="position:absolute;left:0;right:0;bottom:22px;text-align:center;font-size:14px;color:#777">{{ num }}</div></sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":600,"height":848},"kind":{"editor":"enum","options":["doc","idpage"],"default":"doc","tsType":"string"},"variant":{"editor":"int","min":0,"max":3,"default":0,"tsType":"number"},"filter":{"editor":"enum","options":["original","enhanced","gray","bw"],"default":"enhanced","tsType":"string"},"pageNum":{"editor":"text","default":"","tsType":"string"}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const p = this.props, f = p.filter || 'enhanced', v = (+(p.variant ?? 0)) % 4;
+    const F = {
+      original: { bg: '#efe8d6', flt: 'none', shade: true },
+      enhanced: { bg: '#ffffff', flt: 'contrast(1.1)', shade: false },
+      gray: { bg: '#ffffff', flt: 'grayscale(1) contrast(1.05)', shade: false },
+      bw: { bg: '#ffffff', flt: 'grayscale(1) contrast(2.2) brightness(1.1)', shade: false },
+    }[f] || {};
+    // deterministic line widths so a page always looks the same
+    let s = 7 + v * 31;
+    const rnd = () => ((s = (s * 9301 + 49297) % 233280) / 233280);
+    const lines = (n, min, dot) => Array.from({ length: n }, (_, i) => ({ w: (i === n - 1 ? 30 + rnd() * 30 : min + rnd() * (100 - min)).toFixed(0) + '%', dot: !!dot }));
+    const B = (o) => ({ title: false, meta: false, para: false, table: false, field: false, checks: false, diagram: false, cols: false, sig: false, indent: '0', ...o });
+    const T = (text) => B({ title: true, text }), M = () => B({ meta: true }), P = (n, dot) => B({ para: true, lines: lines(n, 70, dot), indent: dot ? '6px' : '0' });
+    const blocks = [
+      [T('Lab notes — Optics'), M(), P(5), B({ diagram: true }), P(4), P(3, true)],
+      [T('Weekly routine'), M(), B({ table: true, rows: Array.from({ length: 8 }, (_, r) => ({ bg: r === 0 ? 'rgba(31,111,106,.14)' : 'transparent', cells: Array.from({ length: 6 }, () => ({ w: (40 + rnd() * 50).toFixed(0) + '%' })) })) }), P(3)],
+      [T('Application form'), M(), ...['38%', '30%', '44%', '26%'].map(lw => B({ field: true, lw })), B({ checks: true, items: [{ fill: '#333' }, { fill: 'transparent' }, { fill: 'transparent' }] }), P(3), B({ sig: true })],
+      [T('Chapter 4 summary'), M(), B({ cols: true, colLines: [{ lines: lines(10, 75) }, { lines: lines(10, 75) }] }), P(4), P(3, true)],
+    ][v];
+    return {
+      isDoc: (p.kind || 'doc') === 'doc', isId: p.kind === 'idpage', f,
+      bg: F.bg, flt: F.flt, shade: F.shade, blocks,
+      hasNum: !!p.pageNum, num: p.pageNum || '',
+    };
+  }
+}
+</script>
+</body>
+</html>

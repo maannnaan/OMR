@@ -1,0 +1,40 @@
+{
+  "v": 1,
+  "mode": "omelette",
+  "root": "project/",
+  "title": "OMR scanner mobile app prototype",
+  "entry": "OMR Scanner App.dc.html",
+  "pages": [
+    {
+      "path": "OMR Sheet.dc.html",
+      "title": "OMR Sheet",
+      "kind": "component"
+    },
+    {
+      "path": "OMR Scanner App.dc.html",
+      "title": "OMR Scanner App",
+      "kind": "page"
+    }
+  ],
+  "migratorVersion": "artifact-migrator (claude-design-backend ed667f7ac9c1)",
+  "createdAt": "2026-11-06T18:30:32.076Z",
+  "source": {
+    "v": 1,
+    "app": "claude-design",
+    "url": "https://claude.ai/design/p/e5151e9b-ae14-4fa9-a6fa-e931d78f14d2",
+    "projectId": "e5151e9b-ae14-4fa9-a6fa-e931d78f14d2",
+    "exportedAt": "2026-11-06T18:30:32.076Z"
+  },
+  "report": {
+    "itemsVersion": 2,
+    "pages": {
+      "total": 1,
+      "ok": 1,
+      "partial": 0,
+      "notMigrated": 0
+    },
+    "items": [],
+    "truncated": 0,
+    "truncatedLeftOut": 0
+  }
+}
