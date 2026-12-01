@@ -1,0 +1,1907 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet"><style>body{margin:0;background:#e9e6df;font-family:'Geist',system-ui,sans-serif;color:#1c1b19;-webkit-font-smoothing:antialiased}a{color:#1c1b19}a:hover{color:#6f6b64}button{font-family:inherit;color:inherit}*::-webkit-scrollbar{display:none}</style></helmet>
+<div style="min-height:100vh;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:56px;padding:40px 24px;box-sizing:border-box">
+
+<div style="width:390px;height:844px;border-radius:60px;padding:11px;background:#1c1b19;box-shadow:0 30px 80px rgba(28,27,25,.25),0 0 0 1px #3a3834 inset;flex:none">
+<div style="position:relative;width:390px;height:844px;border-radius:50px;overflow:hidden;background:#f6f4ef">
+
+<sc-if value="{{ isHome }}" hint-placeholder-val="{{ true }}">
+<div style="position:absolute;inset:0;display:flex;flex-direction:column">
+<div style="flex:1;overflow-y:auto;padding:64px 20px 120px">
+<div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:18px">
+<div><div style="font-size:14px;color:#6f6b64">Friday, 7 November</div><div style="font-size:34px;font-weight:600;letter-spacing:-0.03em;margin-top:2px">Exams</div></div>
+<button onClick="{{ newExam }}" style="height:40px;border-radius:20px;border:1px solid #e6e2da;background:#fffefb;font-size:14px;font-weight:600;cursor:pointer;padding:0 14px;display:flex;align-items:center;gap:6px"><span style="font-size:18px;line-height:1">+</span>New exam</button>
+</div>
+<button onClick="{{ importExam }}" style="width:100%;display:flex;align-items:center;gap:12px;border:1px dashed #cfcac0;background:none;border-radius:16px;padding:12px 14px;cursor:pointer;text-align:left;margin-bottom:18px"><span style="width:28px;height:28px;border-radius:14px;background:#1c1b19;color:#f6f4ef;font-size:15px;display:flex;align-items:center;justify-content:center;flex:none">⇣</span><span style="flex:1;min-width:0"><span style="display:block;font-size:14px;font-weight:600">Import exam from Pythagoras</span><span style="display:block;font-size:12px;color:#6f6b64;margin-top:1px">Exam ID + token → every set’s answer key</span></span><span style="font-size:18px;color:#a8a39a">›</span></button>
+<sc-if value="{{ home.hasAttention }}" hint-placeholder-val="{{ true }}">
+<div style="display:flex;flex-direction:column;gap:8px;margin-bottom:18px">
+<sc-for list="{{ home.attention }}" as="a" hint-placeholder-count="2">
+<button onClick="{{ a.go }}" style="display:flex;align-items:center;gap:12px;border:1px solid oklch(0.88 0.06 75);background:oklch(0.97 0.03 75);border-radius:16px;padding:12px 14px;cursor:pointer;text-align:left">
+<span style="width:28px;height:28px;border-radius:14px;background:oklch(0.62 0.13 70);color:#fff;font:600 13px 'Geist Mono',monospace;display:flex;align-items:center;justify-content:center;flex:none">{{ a.n }}</span>
+<span style="flex:1;min-width:0"><span style="display:block;font-size:14px;font-weight:600;color:oklch(0.38 0.09 70)">{{ a.title }}</span><span style="display:block;font-size:12px;color:oklch(0.45 0.08 70);margin-top:1px">{{ a.sub }}</span></span>
+<span style="font-size:18px;color:oklch(0.5 0.1 70)">›</span>
+</button>
+</sc-for>
+</div>
+</sc-if>
+<sc-if value="{{ hasCont }}" hint-placeholder-val="{{ true }}">
+<div style="background:#1c1b19;color:#f6f4ef;border-radius:26px;padding:20px 20px 18px;margin-bottom:28px">
+<div style="font:500 11px 'Geist Mono',monospace;text-transform:uppercase;letter-spacing:.1em;color:#a8a39a">Continue grading</div>
+<div style="font-size:21px;font-weight:600;letter-spacing:-0.02em;margin-top:10px">{{ cont.title }}</div>
+<div style="font-size:14px;color:#a8a39a;margin-top:3px">{{ cont.cls }}</div>
+<div style="height:6px;border-radius:3px;background:#3a3834;margin:18px 0 14px;overflow:hidden"><div style="height:100%;border-radius:3px;background:#f97316;width:{{ cont.pctStr }}"></div></div>
+<div style="display:flex;justify-content:space-between;align-items:center">
+<div style="font:500 14px 'Geist Mono',monospace">{{ cont.scanned }} / {{ cont.total }} <span style="color:#a8a39a">sheets</span></div>
+<button onClick="{{ scanCont }}" style="border:none;background:#f97316;color:#1c1b19;border-radius:999px;padding:12px 22px;font-size:15px;font-weight:600;cursor:pointer;min-height:44px">Scan sheets</button>
+</div>
+</div>
+</sc-if>
+<div style="font:500 11px 'Geist Mono',monospace;text-transform:uppercase;letter-spacing:.1em;color:#6f6b64;margin:0 4px 10px">All exams</div>
+<div style="display:flex;flex-direction:column;gap:10px">
+<sc-for list="{{ examCards }}" as="e" hint-placeholder-count="3">
+<button onClick="{{ e.open }}" style="text-align:left;border:1px solid #e6e2da;background:#fffefb;border-radius:20px;padding:16px;cursor:pointer;display:flex;flex-direction:column;gap:12px" style-active="transform:scale(.985)">
+<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;width:100%">
+<div style="flex:1;min-width:0"><div style="font-size:17px;font-weight:600;letter-spacing:-0.01em">{{ e.title }}</div><div style="font-size:13px;color:#6f6b64;margin-top:3px">{{ e.cls }} · {{ e.date }}</div></div>
+<span style="flex:none;font-size:12px;font-weight:600;padding:5px 10px;border-radius:999px;background:{{ e.chipBg }};color:{{ e.chipFg }}">{{ e.status }}</span>
+</div>
+<div style="height:4px;border-radius:2px;background:#efece5;overflow:hidden;width:100%"><div style="height:100%;border-radius:2px;background:{{ e.barC }};width:{{ e.pct }}"></div></div>
+<div style="display:flex;align-items:center;gap:16px;font:500 13px 'Geist Mono',monospace;color:#1c1b19;width:100%"><span>{{ e.scanned }}/{{ e.total }} <span style="color:#6f6b64">scanned</span></span><span>{{ e.avg }} <span style="color:#6f6b64">avg</span></span><span>{{ e.n }} <span style="color:#6f6b64">Qs</span></span>
+<sc-if value="{{ e.hasNote }}" hint-placeholder-val="{{ false }}"><span style="margin-left:auto;font:600 11px 'Geist',sans-serif;color:oklch(0.5 0.12 70)">{{ e.note }}</span></sc-if></div>
+</button>
+</sc-for>
+</div>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ isExam }}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;inset:0;display:flex;flex-direction:column">
+<div style="flex:1;overflow-y:auto;padding:58px 20px 40px">
+<div style="display:flex;justify-content:space-between;align-items:center;margin:0 -8px 10px">
+<button onClick="{{ goHome }}" style="border:none;background:none;font-size:16px;padding:10px 8px;cursor:pointer;min-height:44px">‹ Exams</button>
+<button onClick="{{ exportCsv }}" style="border:1px solid #e6e2da;background:#fffefb;font-size:13px;font-weight:600;padding:8px 14px;border-radius:999px;cursor:pointer">Export CSV</button>
+</div>
+<div style="font-size:28px;font-weight:600;letter-spacing:-0.03em;line-height:1.1">{{ exam.title }}</div>
+<div style="font-size:14px;color:#6f6b64;margin-top:4px">{{ exam.cls }} · {{ exam.date }} · {{ exam.total }} students</div>
+
+<div style="display:flex;justify-content:space-between;align-items:baseline;margin:22px 4px 8px"><span style="font:500 11px 'Geist Mono',monospace;text-transform:uppercase;letter-spacing:.1em;color:#6f6b64">Setup</span><span style="font:500 12px 'Geist Mono',monospace;color:{{ setup.progFg }}">{{ setup.prog }}</span></div>
+<div style="background:#fffefb;border:1px solid #e6e2da;border-radius:20px;overflow:hidden">
+<sc-for list="{{ setup.steps }}" as="st" hint-placeholder-count="3">
+<button onClick="{{ st.go }}" style="width:100%;display:flex;align-items:center;gap:12px;padding:12px 14px;border:none;border-bottom:1px solid #efece5;background:none;text-align:left;cursor:pointer;min-height:62px" style-hover="background:#faf8f3">
+<span style="width:28px;height:28px;border-radius:14px;flex:none;display:flex;align-items:center;justify-content:center;font:600 13px 'Geist Mono',monospace;background:{{ st.dotBg }};color:{{ st.dotFg }}">{{ st.dot }}</span>
+<span style="flex:1;min-width:0"><span style="display:block;font-size:15px;font-weight:500">{{ st.title }}</span><span style="display:block;font-size:12px;color:{{ st.subFg }};margin-top:2px;line-height:1.35">{{ st.sub }}</span></span>
+<span style="font-size:13px;font-weight:600;color:{{ st.ctaFg }};white-space:nowrap">{{ st.cta }} ›</span>
+</button>
+</sc-for>
+</div>
+
+<button onClick="{{ startScan }}" style="width:100%;margin-top:14px;border:none;background:{{ exam.scanBg }};color:#1c1b19;border-radius:18px;padding:17px;font-size:16px;font-weight:600;cursor:pointer;display:flex;justify-content:center;align-items:center;gap:10px" style-active="transform:scale(.985)"><span style="width:16px;height:16px;border:2px solid #1c1b19;border-radius:4px;box-sizing:border-box"></span>{{ exam.scanLabel }}</button>
+<sc-if value="{{ exam.hasScanHint }}" hint-placeholder-val="{{ false }}"><div style="font-size:12px;color:oklch(0.5 0.12 70);text-align:center;margin-top:8px">{{ exam.scanHint }}</div></sc-if>
+
+<div style="font:500 11px 'Geist Mono',monospace;text-transform:uppercase;letter-spacing:.1em;color:#6f6b64;margin:24px 4px 8px">Results</div>
+<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px">
+<div style="background:#fffefb;border:1px solid #e6e2da;border-radius:16px;padding:12px"><div style="font:600 22px 'Geist Mono',monospace">{{ exam.avg }}</div><div style="font-size:12px;color:#6f6b64;margin-top:2px">Class average</div></div>
+<div style="background:#fffefb;border:1px solid #e6e2da;border-radius:16px;padding:12px"><div style="font:600 22px 'Geist Mono',monospace">{{ exam.scanned }}<span style="color:#6f6b64;font-size:15px">/{{ exam.total }}</span></div><div style="font-size:12px;color:#6f6b64;margin-top:2px">Scanned</div></div>
+<div style="background:{{ exam.reviewBg }};border:1px solid #e6e2da;border-radius:16px;padding:12px"><div style="font:600 22px 'Geist Mono',monospace;color:{{ exam.reviewFg }}">{{ exam.review }}</div><div style="font-size:12px;color:#6f6b64;margin-top:2px">To review</div></div>
+</div>
+<div style="display:flex;background:#ebe8e1;border-radius:12px;padding:3px;margin-bottom:12px;gap:2px">
+<sc-for list="{{ listTabs }}" as="t" hint-placeholder-count="3">
+<button onClick="{{ t.pick }}" style="flex:1;border:none;border-radius:10px;padding:9px 4px;font-size:13px;font-weight:500;cursor:pointer;background:{{ t.bg }};box-shadow:{{ t.sh }};white-space:nowrap">{{ t.label }} <span style="font-family:'Geist Mono',monospace;color:{{ t.cFg }}">{{ t.count }}</span></button>
+</sc-for>
+</div>
+<div style="background:#fffefb;border:1px solid #e6e2da;border-radius:20px;overflow:hidden">
+<sc-for list="{{ listRows }}" as="s" hint-placeholder-count="6">
+<button onClick="{{ s.open }}" style="width:100%;display:flex;align-items:center;gap:12px;padding:12px 14px;border:none;border-bottom:1px solid #efece5;background:none;text-align:left;cursor:pointer;min-height:60px" style-hover="background:#faf8f3">
+<span style="width:36px;height:36px;border-radius:18px;background:#ebe8e1;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;flex:none">{{ s.initials }}</span>
+<span style="flex:1;min-width:0"><span style="display:block;font-size:15px;font-weight:500;color:{{ s.nameColor }}">{{ s.name }}</span><span style="display:block;font:400 12px 'Geist Mono',monospace;color:#6f6b64;margin-top:2px">Roll {{ s.roll }} · {{ s.meta }}</span></span>
+<sc-if value="{{ s.flag }}" hint-placeholder-val="{{ false }}"><span style="font-size:11px;font-weight:600;padding:4px 8px;border-radius:999px;background:oklch(0.95 0.045 75);color:oklch(0.5 0.12 70)">{{ s.flagText }}</span></sc-if>
+<span style="font:600 15px 'Geist Mono',monospace">{{ s.score }}</span>
+</button>
+</sc-for>
+<sc-if value="{{ listEmpty }}" hint-placeholder-val="{{ false }}"><div style="padding:28px;text-align:center;color:#6f6b64;font-size:14px">{{ emptyText }}</div></sc-if>
+</div>
+<sc-if value="{{ listMore }}" hint-placeholder-val="{{ false }}"><button onClick="{{ listMoreGo }}" style="width:100%;margin-top:10px;border:none;background:none;font-size:14px;font-weight:600;cursor:pointer;padding:10px">{{ listMoreLabel }}</button></sc-if>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ isReview }}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;inset:0;display:flex;flex-direction:column">
+<div style="padding:58px 20px 0;background:#f6f4ef">
+<div style="display:flex;justify-content:space-between;align-items:center;margin:0 -8px 6px">
+<button onClick="{{ backToExam }}" style="border:none;background:none;font-size:16px;padding:10px 8px;cursor:pointer;min-height:44px">‹ Sheets</button>
+<div style="display:flex;align-items:center;gap:2px;font:500 13px 'Geist Mono',monospace;color:#6f6b64"><button onClick="{{ prevSheet }}" style="border:none;background:none;width:40px;height:40px;font-size:18px;cursor:pointer">‹</button>{{ sheet.pos }}<button onClick="{{ nextSheet }}" style="border:none;background:none;width:40px;height:40px;font-size:18px;cursor:pointer">›</button></div>
+</div>
+<div style="display:flex;justify-content:space-between;align-items:flex-end">
+<div style="min-width:0"><div style="font-size:24px;font-weight:600;letter-spacing:-0.02em;color:{{ sheet.nameColor }}">{{ sheet.name }}</div><div style="font:400 12px 'Geist Mono',monospace;color:#6f6b64;margin-top:4px">scanned {{ sheet.time }}{{ sheet.skewNote }}{{ sheet.editedNote }}</div></div>
+<div style="text-align:right;flex:none"><div style="font:600 34px/1 'Geist Mono',monospace;letter-spacing:-0.03em">{{ sheet.score }}<span style="font-size:18px;color:#6f6b64">/{{ sheet.n }}</span></div><div style="font:500 13px 'Geist Mono',monospace;color:#6f6b64;margin-top:4px">{{ sheet.pct }}</div></div>
+</div>
+<div style="display:flex;gap:8px;margin-top:14px">
+<sc-if value="{{ idc.hasRoll }}" hint-placeholder-val="{{ true }}">
+<button onClick="{{ idc.editRoll }}" style="flex:1;display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px solid {{ idc.rollBorder }};background:{{ idc.rollBg }};border-radius:14px;padding:8px 12px;cursor:pointer;text-align:left;min-height:52px">
+<span><span style="display:block;font-size:11px;color:#6f6b64">Roll</span><span style="display:block;font:600 17px 'Geist Mono',monospace;color:{{ idc.rollFg }}">{{ sheet.roll }}</span></span>
+<span style="font-size:12px;font-weight:600;color:{{ idc.rollFg }}">{{ idc.rollCta }}</span>
+</button>
+</sc-if>
+<sc-if value="{{ idc.hasSet }}" hint-placeholder-val="{{ true }}">
+<button onClick="{{ idc.editSet }}" style="flex:1;display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px solid {{ idc.setBorder }};background:{{ idc.setBg }};border-radius:14px;padding:8px 12px;cursor:pointer;text-align:left;min-height:52px">
+<span><span style="display:block;font-size:11px;color:#6f6b64">Set code</span><span style="display:block;font:600 17px 'Geist Mono',monospace;color:{{ idc.setFg }}">{{ sheet.set }}</span></span>
+<span style="font-size:12px;font-weight:600;color:{{ idc.setFg }}">{{ idc.setCta }}</span>
+</button>
+</sc-if>
+<button onClick="{{ idc.viewScan }}" title="View scanned sheet" style="flex:none;width:52px;border:1px solid #e6e2da;background:#fffefb;border-radius:14px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:52px;padding:0"><span style="position:relative;width:16px;height:20px;border:1.8px solid #1c1b19;border-radius:2px;box-sizing:border-box"><span style="position:absolute;left:2px;top:3px;width:4px;height:4px;border-radius:2px;background:#1c1b19"></span><span style="position:absolute;right:2px;top:9px;width:4px;height:4px;border-radius:2px;background:#1c1b19"></span></span><span style="font-size:10px;font-weight:600">Scan</span></button>
+</div>
+<sc-if value="{{ idc.hasMsg }}" hint-placeholder-val="{{ false }}"><div style="margin-top:8px;font-size:13px;color:oklch(0.5 0.12 70);line-height:1.4">{{ idc.msg }}</div></sc-if>
+<div style="display:flex;gap:4px;margin:16px 0 12px;overflow-x:auto">
+<sc-for list="{{ filters }}" as="f" hint-placeholder-count="4">
+<button onClick="{{ f.pick }}" style="border:1px solid {{ f.border }};background:{{ f.bg }};color:{{ f.fg }};border-radius:999px;padding:8px 10px;font-size:13px;font-weight:500;cursor:pointer;white-space:nowrap;flex:none">{{ f.label }} <span style="font-family:'Geist Mono',monospace;opacity:.75">{{ f.count }}</span></button>
+</sc-for>
+</div>
+</div>
+<div style="flex:1;overflow-y:auto;padding:0 20px 120px">
+<div style="background:#fffefb;border:1px solid #e6e2da;border-radius:20px;overflow:hidden">
+<sc-for list="{{ reviewRows }}" as="r" hint-placeholder-count="10">
+<div style="display:flex;align-items:center;gap:10px;padding:6px 12px;border-bottom:1px solid #efece5;background:{{ r.rowBg }}">
+<span style="width:30px;font:500 13px 'Geist Mono',monospace;color:#6f6b64">{{ r.q }}</span>
+<div style="display:flex;gap:8px;flex:1">
+<sc-for list="{{ r.bubbles }}" as="b" hint-placeholder-count="5">
+<button onClick="{{ b.tap }}" style="width:{{ b.sz }};height:{{ b.sz }};border-radius:50%;border:2px {{ b.borderStyle }} {{ b.border }};background:{{ b.bg }};color:{{ b.fg }};font:600 13px 'Geist Mono',monospace;cursor:pointer;padding:0;box-sizing:border-box;transition:all .15s">{{ b.label }}</button>
+</sc-for>
+<span style="margin-left:auto;align-self:center;font-size:11px;font-weight:500;color:{{ r.noteFg }};white-space:nowrap">{{ r.note }}</span>
+</div>
+<span style="width:26px;height:26px;border-radius:13px;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;background:{{ r.markBg }};color:{{ r.markFg }}">{{ r.mark }}</span>
+</div>
+</sc-for>
+<sc-if value="{{ reviewEmpty }}" hint-placeholder-val="{{ false }}"><div style="padding:28px;text-align:center;color:#6f6b64;font-size:14px">Nothing here — all clear.</div></sc-if>
+</div>
+<div style="font-size:12px;color:#6f6b64;text-align:center;margin-top:12px;line-height:1.5">Tap a bubble to correct a misread mark. Dashed ring = correct answer. 2× = two bubbles filled. Grey = erased mark, ignored.</div>
+</div>
+<div style="position:absolute;left:0;right:0;bottom:0;padding:14px 20px 34px;background:linear-gradient(to top,#f6f4ef 70%,rgba(246,244,239,0))">
+<button onClick="{{ approve }}" style="width:100%;border:none;background:{{ approveBg }};color:#f6f4ef;border-radius:18px;padding:17px;font-size:16px;font-weight:600;cursor:pointer">{{ approveLabel }}</button>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ isKey }}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;inset:0;display:flex;flex-direction:column">
+<div style="padding:58px 20px 12px">
+<div style="display:flex;justify-content:space-between;align-items:center;margin:0 -8px 6px">
+<button onClick="{{ backToExam }}" style="border:none;background:none;font-size:16px;padding:10px 8px;cursor:pointer;min-height:44px">‹ Back</button>
+<span style="font:500 13px 'Geist Mono',monospace;color:#6f6b64">{{ keySet }}/{{ exam.n }} set</span>
+</div>
+<div style="font-size:28px;font-weight:600;letter-spacing:-0.03em">Answer key</div>
+<div style="font-size:14px;color:#6f6b64;margin-top:4px">{{ exam.title }} · {{ keySub }}</div>
+<div style="display:flex;background:#ebe8e1;border-radius:12px;padding:3px;margin-top:14px">
+<button onClick="{{ keyToManual }}" style="flex:1;border:none;border-radius:10px;padding:9px;font-size:14px;font-weight:500;cursor:pointer;background:{{ kmBg }};box-shadow:{{ kmSh }}">Enter manually</button>
+<button onClick="{{ keyToDb }}" style="flex:1;border:none;border-radius:10px;padding:9px;font-size:14px;font-weight:500;cursor:pointer;background:{{ kdBg }};box-shadow:{{ kdSh }}">From database</button>
+</div>
+<sc-if value="{{ keyManual }}" hint-placeholder-val="{{ true }}">
+<sc-if value="{{ keyHasSets }}" hint-placeholder-val="{{ true }}">
+<sc-if value="{{ keyMany }}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;align-items:stretch;gap:6px;margin-top:14px">
+<button onClick="{{ keyPrev }}" style="width:44px;flex:none;border:1px solid #e6e2da;background:#fffefb;border-radius:14px;font-size:20px;cursor:pointer">‹</button>
+<button onClick="{{ openSetPick }}" style="flex:1;min-width:0;display:flex;align-items:center;justify-content:space-between;gap:10px;border:none;background:#1c1b19;color:#f6f4ef;border-radius:14px;padding:8px 14px;cursor:pointer;text-align:left">
+<span><span style="display:block;font-size:11px;opacity:.7;white-space:nowrap">{{ keyCur.tag }}</span><span style="display:block;font:600 22px 'Geist Mono',monospace">{{ keyCur.code }}</span></span>
+<span style="text-align:right"><span style="display:block;font:500 12px 'Geist Mono',monospace;color:{{ keyCur.progFg }}">{{ keyCur.prog }}</span><span style="display:block;font-size:12px;font-weight:600;margin-top:3px">Change set ▾</span></span>
+</button>
+<button onClick="{{ keyNext }}" style="width:44px;flex:none;border:1px solid #e6e2da;background:#fffefb;border-radius:14px;font-size:20px;cursor:pointer">›</button>
+</div>
+<div style="font-size:12px;color:#6f6b64;margin-top:8px;line-height:1.45">{{ keyManySummary }}</div>
+</sc-if>
+<sc-if value="{{ keyFew }}" hint-placeholder-val="{{ true }}">
+<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:14px">
+<sc-for list="{{ keyTabs }}" as="t" hint-placeholder-count="4">
+<button onClick="{{ t.pick }}" style="border:1px solid {{ t.border }};background:{{ t.bg }};color:{{ t.fg }};border-radius:14px;padding:8px 4px;cursor:pointer;text-align:center">
+<span style="display:block;font-size:11px;opacity:.7;white-space:nowrap">{{ t.tag }}</span>
+<span style="display:block;font:600 17px 'Geist Mono',monospace">{{ t.code }}</span>
+<span style="display:block;font:500 11px 'Geist Mono',monospace;margin-top:2px;color:{{ t.progFg }}">{{ t.prog }}</span>
+</button>
+</sc-for>
+</div>
+<div style="font-size:12px;color:#6f6b64;margin-top:8px">{{ keyTabNote }}</div>
+</sc-if>
+</sc-if>
+<sc-if value="{{ keySrcShow }}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;align-items:center;gap:8px;margin-top:8px;background:#fffefb;border:1px solid #e6e2da;border-radius:12px;padding:6px 6px 6px 12px">
+<span style="width:8px;height:8px;border-radius:4px;background:{{ keySrcFg }};flex:none"></span>
+<span style="flex:1;min-width:0;font:500 12px 'Geist Mono',monospace;color:#4a4740;line-height:1.35">{{ keySrcText }}</span>
+<button onClick="{{ keySrcAct }}" style="flex:none;border:1px solid #e6e2da;background:#f6f4ef;border-radius:999px;padding:7px 12px;font-size:13px;font-weight:600;cursor:pointer">{{ keySrcBtn }}</button>
+</div>
+</sc-if>
+</sc-if>
+</div>
+<div style="flex:1;overflow-y:auto;padding:4px 20px 120px">
+<sc-if value="{{ keyDb }}" hint-placeholder-val="{{ false }}">
+<sc-if value="{{ kl.linked }}" hint-placeholder-val="{{ false }}">
+<div style="background:#fffefb;border:1px solid #e6e2da;border-radius:18px;padding:14px">
+<div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div style="font-size:16px;font-weight:600;letter-spacing:-0.01em;min-width:0;line-height:1.25">{{ kl.title }}</div><span style="flex:none;font:500 11px 'Geist Mono',monospace;color:#6f6b64;background:#efece5;border-radius:6px;padding:3px 6px">{{ kl.code }}</span></div>
+<div style="font:400 12px 'Geist Mono',monospace;color:#1c1b19;margin-top:6px;line-height:1.45">{{ kl.meta }}</div>
+<div style="font-size:12px;color:#6f6b64;margin-top:2px;word-break:break-all">{{ kl.from }}</div>
+<div style="display:flex;align-items:flex-start;gap:6px;margin-top:10px;font-size:13px;font-weight:500;color:{{ kl.fitFg }};line-height:1.35"><span style="width:8px;height:8px;border-radius:4px;background:{{ kl.fitFg }};flex:none;margin-top:5px"></span>{{ kl.fitText }}</div>
+<button onClick="{{ kl.refetch }}" style="width:100%;margin-top:12px;border:none;border-radius:14px;padding:13px;font-size:15px;font-weight:600;cursor:pointer;background:{{ kl.btnBg }};color:#f6f4ef">{{ kl.btnLabel }}</button>
+</div>
+</sc-if>
+<div style="font-size:13px;color:#6f6b64;line-height:1.5;margin:14px 4px 10px">{{ kl.intro }}</div>
+<button onClick="{{ kl.open }}" style="width:100%;display:flex;align-items:center;justify-content:space-between;border:1px solid #e6e2da;background:#fffefb;border-radius:16px;padding:13px 14px;cursor:pointer;text-align:left"><span style="font-size:15px;font-weight:500">{{ kl.openLabel }}</span><span style="font-size:18px;color:#a8a39a">›</span></button>
+</sc-if>
+<sc-if value="{{ keyManual }}" hint-placeholder-val="{{ true }}">
+<div style="background:#fffefb;border:1px solid #e6e2da;border-radius:20px;overflow:hidden">
+<sc-for list="{{ keyRows }}" as="r" hint-placeholder-count="10">
+<div style="display:flex;align-items:center;gap:10px;padding:6px 14px;border-bottom:1px solid #efece5">
+<span style="width:34px;font:500 13px 'Geist Mono',monospace;color:#6f6b64">{{ r.q }}</span>
+<div style="display:flex;gap:10px">
+<sc-for list="{{ r.bubbles }}" as="b" hint-placeholder-count="5">
+<button onClick="{{ b.tap }}" style="width:{{ b.sz }};height:{{ b.sz }};border-radius:50%;border:2px solid {{ b.border }};background:{{ b.bg }};color:{{ b.fg }};font:600 13px 'Geist Mono',monospace;cursor:pointer;padding:0;box-sizing:border-box;transition:all .12s">{{ b.label }}</button>
+</sc-for>
+</div>
+</div>
+</sc-for>
+</div>
+</sc-if>
+</div>
+<sc-if value="{{ keyManual }}" hint-placeholder-val="{{ true }}">
+<div style="position:absolute;left:0;right:0;bottom:0;padding:14px 20px 34px;background:linear-gradient(to top,#f6f4ef 70%,rgba(246,244,239,0))">
+<button onClick="{{ saveKey }}" style="width:100%;border:none;background:#1c1b19;color:#f6f4ef;border-radius:18px;padding:17px;font-size:16px;font-weight:600;cursor:pointer">{{ saveKeyLabel }}</button>
+</div>
+</sc-if>
+</div>
+</sc-if>
+
+<sc-if value="{{ isInsights }}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;inset:0;display:flex;flex-direction:column">
+<div style="flex:1;overflow-y:auto;padding:64px 20px 120px">
+<div style="font-size:34px;font-weight:600;letter-spacing:-0.03em;margin-bottom:14px">Insights</div>
+<div style="display:flex;gap:6px;margin-bottom:18px;overflow-x:auto">
+<sc-for list="{{ insChips }}" as="c" hint-placeholder-count="2">
+<button onClick="{{ c.pick }}" style="border:1px solid {{ c.border }};background:{{ c.bg }};color:{{ c.fg }};border-radius:999px;padding:9px 14px;font-size:13px;font-weight:500;cursor:pointer;white-space:nowrap">{{ c.label }}</button>
+</sc-for>
+</div>
+<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:12px">
+<sc-for list="{{ insStats }}" as="s" hint-placeholder-count="4">
+<div style="background:#fffefb;border:1px solid #e6e2da;border-radius:14px;padding:10px"><div style="font:600 18px 'Geist Mono',monospace">{{ s.v }}</div><div style="font-size:11px;color:#6f6b64;margin-top:2px">{{ s.k }}</div></div>
+</sc-for>
+</div>
+<div style="background:#fffefb;border:1px solid #e6e2da;border-radius:20px;padding:16px;margin-bottom:12px">
+<div style="font-size:15px;font-weight:600">Score distribution</div>
+<div style="font-size:12px;color:#6f6b64;margin-top:2px">{{ insN }} students</div>
+<div style="display:flex;align-items:flex-end;gap:8px;height:130px;margin-top:14px">
+<sc-for list="{{ bins }}" as="b" hint-placeholder-count="5">
+<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:6px">
+<span style="font:500 12px 'Geist Mono',monospace">{{ b.n }}</span>
+<div style="width:100%;border-radius:8px 8px 3px 3px;background:{{ b.color }};height:{{ b.h }};transition:height .3s"></div>
+</div>
+</sc-for>
+</div>
+<div style="display:flex;gap:8px;margin-top:8px">
+<sc-for list="{{ bins }}" as="b" hint-placeholder-count="5"><span style="flex:1;text-align:center;font:400 11px 'Geist Mono',monospace;color:#6f6b64">{{ b.label }}</span></sc-for>
+</div>
+</div>
+<div style="background:#fffefb;border:1px solid #e6e2da;border-radius:20px;padding:16px 16px 6px">
+<div style="font-size:15px;font-weight:600">Question analysis</div>
+<div style="font-size:12px;color:#6f6b64;margin:2px 0 10px">Hardest first · re-teach anything under 50%</div>
+<sc-for list="{{ items }}" as="it" hint-placeholder-count="8">
+<div style="display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid #efece5">
+<span style="width:32px;font:500 13px 'Geist Mono',monospace">{{ it.q }}</span>
+<div style="flex:1;height:8px;border-radius:4px;background:#efece5;overflow:hidden"><div style="height:100%;border-radius:4px;background:{{ it.color }};width:{{ it.w }}"></div></div>
+<span style="width:40px;text-align:right;font:600 13px 'Geist Mono',monospace">{{ it.pct }}</span>
+<span style="width:68px;font-size:11px;color:#6f6b64;text-align:right">{{ it.note }}</span>
+</div>
+</sc-for>
+</div>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ isSheet }}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;inset:0;display:flex;flex-direction:column">
+<div style="flex:1;overflow-y:auto;padding:58px 20px 130px">
+<div style="display:flex;justify-content:space-between;align-items:center;margin:0 -8px 6px">
+<button onClick="{{ sheetBack }}" style="border:none;background:none;font-size:16px;padding:10px 8px;cursor:pointer;min-height:44px">‹ Back</button>
+<span style="font:500 13px 'Geist Mono',monospace;color:#6f6b64">{{ sbSummary }}</span>
+</div>
+<div style="font-size:28px;font-weight:600;letter-spacing:-0.03em">Answer sheet</div>
+<div style="font-size:14px;color:#6f6b64;margin-top:4px">Set it up once — the scanner reads this exact layout.</div>
+<sc-if value="{{ sbLocked }}" hint-placeholder-val="{{ false }}"><div style="margin-top:12px;background:oklch(0.97 0.03 75);border:1px solid oklch(0.88 0.06 75);border-radius:14px;padding:10px 12px;font-size:13px;line-height:1.45;color:oklch(0.42 0.1 70)">{{ sbLockText }}</div></sc-if>
+<button onClick="{{ openFull }}" style="display:block;width:100%;margin:18px 0 22px;border:none;background:#ebe8e1;border-radius:20px;padding:12px;cursor:zoom-in;position:relative;text-align:left">
+<div style="zoom:0.397;box-shadow:0 6px 24px rgba(28,27,25,.18);pointer-events:none"><dc-import name="OMR Sheet" institution="{{ sb.inst }}" exam-name="{{ sb.exam }}" questions="{{ sb.n }}" options="{{ sb.opts }}" label-style="{{ sb.labels }}" language="{{ sb.lang }}" roll-digits="{{ sb.roll }}" set-code="{{ sb.set }}" name-fields="{{ sb.name }}" hint-size="820px,700px"></dc-import></div>
+<span style="position:absolute;right:20px;bottom:20px;background:#1c1b19;color:#f6f4ef;border-radius:999px;padding:7px 12px;font-size:12px;font-weight:600">Tap to zoom</span>
+</button>
+<div style="display:flex;flex-direction:column;gap:20px">
+<div><div style="font:500 11px 'Geist Mono',monospace;text-transform:uppercase;letter-spacing:.1em;color:#6f6b64;margin-bottom:8px">Institution</div><input value="{{ sb.inst }}" onChange="{{ setInst }}" style="width:100%;box-sizing:border-box;border:1px solid #e6e2da;border-radius:12px;padding:12px 14px;font-size:15px;background:#fffefb;font-family:'Geist','Hind Siliguri',sans-serif;color:#1c1b19;outline:none"></div>
+<div><div style="font:500 11px 'Geist Mono',monospace;text-transform:uppercase;letter-spacing:.1em;color:#6f6b64;margin-bottom:8px">Exam name</div><input value="{{ sb.exam }}" onChange="{{ setExamName }}" style="width:100%;box-sizing:border-box;border:1px solid #e6e2da;border-radius:12px;padding:12px 14px;font-size:15px;background:#fffefb;font-family:'Geist','Hind Siliguri',sans-serif;color:#1c1b19;outline:none"></div>
+<div><div style="font:500 11px 'Geist Mono',monospace;text-transform:uppercase;letter-spacing:.1em;color:#6f6b64;margin-bottom:8px">Questions</div>
+<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div style="display:flex;align-items:center;gap:4px"><button onClick="{{ qDec }}" style="width:40px;height:40px;border-radius:20px;border:1px solid #e6e2da;background:#fffefb;font-size:20px;cursor:pointer">−</button><span style="min-width:52px;text-align:center;font:600 18px 'Geist Mono',monospace">{{ sb.n }}</span><button onClick="{{ qInc }}" style="width:40px;height:40px;border-radius:20px;border:1px solid #e6e2da;background:#fffefb;font-size:20px;cursor:pointer">+</button></div>
+<div style="display:flex;gap:4px"><sc-for list="{{ qChips }}" as="c" hint-placeholder-count="4"><button onClick="{{ c.pick }}" style="border:1px solid {{ c.border }};background:{{ c.bg }};color:{{ c.fg }};border-radius:999px;padding:7px 10px;font:500 13px 'Geist Mono',monospace;cursor:pointer">{{ c.label }}</button></sc-for></div>
+</div></div>
+<div><div style="font:500 11px 'Geist Mono',monospace;text-transform:uppercase;letter-spacing:.1em;color:#6f6b64;margin-bottom:8px">Options per question</div><div style="display:flex;background:#ebe8e1;border-radius:12px;padding:3px;gap:2px"><sc-for list="{{ optSeg }}" as="o" hint-placeholder-count="3"><button onClick="{{ o.pick }}" style="flex:1;border:none;border-radius:10px;padding:9px 4px;font-size:14px;font-weight:500;cursor:pointer;background:{{ o.bg }};box-shadow:{{ o.sh }};font-family:'Geist','Hind Siliguri',sans-serif">{{ o.label }}</button></sc-for></div></div>
+<div><div style="font:500 11px 'Geist Mono',monospace;text-transform:uppercase;letter-spacing:.1em;color:#6f6b64;margin-bottom:8px">Bubble labels</div><div style="display:flex;background:#ebe8e1;border-radius:12px;padding:3px;gap:2px"><sc-for list="{{ lblSeg }}" as="o" hint-placeholder-count="3"><button onClick="{{ o.pick }}" style="flex:1;border:none;border-radius:10px;padding:9px 4px;font-size:14px;font-weight:500;cursor:pointer;background:{{ o.bg }};box-shadow:{{ o.sh }};font-family:'Geist','Hind Siliguri',sans-serif">{{ o.label }}</button></sc-for></div></div>
+<div><div style="font:500 11px 'Geist Mono',monospace;text-transform:uppercase;letter-spacing:.1em;color:#6f6b64;margin-bottom:8px">Sheet language</div><div style="display:flex;background:#ebe8e1;border-radius:12px;padding:3px;gap:2px"><sc-for list="{{ langSeg }}" as="o" hint-placeholder-count="3"><button onClick="{{ o.pick }}" style="flex:1;border:none;border-radius:10px;padding:9px 4px;font-size:14px;font-weight:500;cursor:pointer;background:{{ o.bg }};box-shadow:{{ o.sh }};font-family:'Geist','Hind Siliguri',sans-serif">{{ o.label }}</button></sc-for></div></div>
+<div style="background:#fffefb;border:1px solid #e6e2da;border-radius:20px;overflow:hidden">
+<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border-bottom:1px solid #efece5"><div><div style="font-size:15px;font-weight:500">Roll number</div><div style="font-size:12px;color:#6f6b64">{{ rollText }}</div></div><div style="display:flex;align-items:center;gap:4px"><button onClick="{{ rollDec }}" style="width:40px;height:40px;border-radius:20px;border:1px solid #e6e2da;background:#fffefb;font-size:20px;cursor:pointer">−</button><span style="min-width:52px;text-align:center;font:600 18px 'Geist Mono',monospace">{{ sb.roll }}</span><button onClick="{{ rollInc }}" style="width:40px;height:40px;border-radius:20px;border:1px solid #e6e2da;background:#fffefb;font-size:20px;cursor:pointer">+</button></div></div>
+<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px;border-bottom:1px solid #efece5"><div><div style="font-size:15px;font-weight:500">Set code</div><div style="font-size:12px;color:#6f6b64">3-digit grid for question set versions</div></div><button onClick="{{ tSet.flip }}" style="width:52px;height:32px;border-radius:16px;border:none;background:{{ tSet.bg }};padding:3px;cursor:pointer;flex:none;transition:background .15s"><span style="display:block;width:26px;height:26px;border-radius:13px;background:#fff;transform:{{ tSet.tf }};transition:transform .15s;box-shadow:0 1px 3px rgba(0,0,0,.2)"></span></button></div>
+<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px"><div><div style="font-size:15px;font-weight:500">Name &amp; class fields</div><div style="font-size:12px;color:#6f6b64">Handwritten, not scanned</div></div><button onClick="{{ tName.flip }}" style="width:52px;height:32px;border-radius:16px;border:none;background:{{ tName.bg }};padding:3px;cursor:pointer;flex:none;transition:background .15s"><span style="display:block;width:26px;height:26px;border-radius:13px;background:#fff;transform:{{ tName.tf }};transition:transform .15s;box-shadow:0 1px 3px rgba(0,0,0,.2)"></span></button></div>
+</div>
+</div>
+</div>
+<div style="position:absolute;left:0;right:0;bottom:0;padding:14px 20px 34px;background:linear-gradient(to top,#f6f4ef 70%,rgba(246,244,239,0));display:flex;gap:8px">
+<button onClick="{{ savePdf }}" style="flex:1;border:1px solid #e6e2da;background:#fffefb;border-radius:18px;padding:16px;font-size:15px;font-weight:600;cursor:pointer">Save PDF</button>
+<button onClick="{{ printSheets }}" style="flex:2;border:none;background:#f97316;color:#1c1b19;border-radius:18px;padding:16px;font-size:15px;font-weight:600;cursor:pointer">{{ printLabel }}</button>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ isRules }}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;inset:0;display:flex;flex-direction:column">
+<div style="flex:1;overflow-y:auto;padding:58px 20px 40px">
+<div style="display:flex;align-items:center;margin:0 -8px 6px"><button onClick="{{ backToExam }}" style="border:none;background:none;font-size:16px;padding:10px 8px;cursor:pointer;min-height:44px">‹ {{ exam.short }}</button></div>
+<div style="font-size:28px;font-weight:600;letter-spacing:-0.03em">Grading rules</div>
+<div style="font-size:14px;color:#6f6b64;margin-top:4px">How {{ exam.title }} treats marks the scanner can’t take at face value.</div>
+<div style="font:500 11px 'Geist Mono',monospace;text-transform:uppercase;letter-spacing:.1em;color:#6f6b64;margin:22px 4px 8px">Answers</div>
+<div style="background:#fffefb;border:1px solid #e6e2da;border-radius:20px;padding:14px">
+<div style="font-size:15px;font-weight:500">Two bubbles filled on one question</div>
+<div style="font-size:12px;color:#6f6b64;margin-top:3px;line-height:1.45">{{ ruleText }}</div>
+<div style="display:flex;background:#ebe8e1;border-radius:12px;padding:3px;margin-top:10px">
+<button onClick="{{ ruleWrong }}" style="flex:1;border:none;border-radius:10px;padding:9px 4px;font-size:14px;font-weight:500;cursor:pointer;background:{{ rwBg }};box-shadow:{{ rwSh }}">Count as wrong</button>
+<button onClick="{{ ruleReview }}" style="flex:1;border:none;border-radius:10px;padding:9px 4px;font-size:14px;font-weight:500;cursor:pointer;background:{{ rrBg }};box-shadow:{{ rrSh }}">Send to review</button>
+</div>
+</div>
+<div style="background:#fffefb;border:1px solid #e6e2da;border-radius:20px;overflow:hidden;margin-top:10px">
+<sc-for list="{{ ruleInfo }}" as="ri" hint-placeholder-count="3">
+<div style="display:flex;gap:12px;padding:12px 14px;border-bottom:1px solid #efece5"><span style="flex:1;min-width:0"><span style="display:block;font-size:15px;font-weight:500">{{ ri.t }}</span><span style="display:block;font-size:12px;color:#6f6b64;margin-top:2px;line-height:1.4">{{ ri.d }}</span></span><span style="font:500 12px 'Geist Mono',monospace;color:#1c1b19;white-space:nowrap;align-self:center">{{ ri.v }}</span></div>
+</sc-for>
+</div>
+<div style="font:500 11px 'Geist Mono',monospace;text-transform:uppercase;letter-spacing:.1em;color:#6f6b64;margin:22px 4px 8px">Identity</div>
+<div style="background:#fffefb;border:1px solid #e6e2da;border-radius:20px;overflow:hidden">
+<sc-for list="{{ ruleIdInfo }}" as="ri" hint-placeholder-count="2">
+<div style="display:flex;gap:12px;padding:12px 14px;border-bottom:1px solid #efece5"><span style="flex:1;min-width:0"><span style="display:block;font-size:15px;font-weight:500">{{ ri.t }}</span><span style="display:block;font-size:12px;color:#6f6b64;margin-top:2px;line-height:1.4">{{ ri.d }}</span></span></div>
+</sc-for>
+</div>
+<div style="font-size:12px;color:#6f6b64;margin-top:12px;line-height:1.5;padding:0 4px">Scanner thresholds (erased-mark darkness, maximum tilt) apply to every exam — change them in Settings.</div>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ isLink }}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;inset:0;display:flex;flex-direction:column">
+<div style="flex:1;overflow-y:auto;padding:58px 20px 40px">
+<div style="display:flex;align-items:center;margin:0 -8px 4px"><button onClick="{{ lf.back }}" style="border:none;background:none;font-size:16px;padding:10px 8px;cursor:pointer;min-height:44px">‹ {{ lf.backLabel }}</button></div>
+<div style="font-size:28px;font-weight:600;letter-spacing:-0.03em">{{ lf.title }}</div>
+<div style="font-size:14px;color:#6f6b64;margin-top:4px;line-height:1.45">{{ lf.sub }}</div>
+<div style="font:500 11px 'Geist Mono',monospace;text-transform:uppercase;letter-spacing:.1em;color:#6f6b64;margin:22px 4px 8px">Sync link</div>
+<div style="background:#fffefb;border:1px solid #e6e2da;border-radius:16px;padding:12px 14px">
+<input value="{{ lf.link }}" onChange="{{ lf.setLink }}" onKeyDown="{{ lf.enter }}" placeholder="Paste the link from the Sync QR" style="width:100%;box-sizing:border-box;border:1px solid #e6e2da;border-radius:12px;padding:11px 12px;font-size:13px;background:#f6f4ef;font-family:'Geist Mono',monospace;color:#1c1b19;outline:none">
+<div style="font-size:12px;color:#6f6b64;margin-top:6px;line-height:1.4">Scan the Sync QR with any camera app and paste the link — it carries the website, Exam ID and token.</div>
+</div>
+<div style="font:500 11px 'Geist Mono',monospace;text-transform:uppercase;letter-spacing:.1em;color:#6f6b64;margin:18px 4px 8px">Or type them</div>
+<div style="background:#fffefb;border:1px solid #e6e2da;border-radius:16px;overflow:hidden">
+<label style="display:flex;align-items:center;gap:10px;padding:4px 14px;border-bottom:1px solid #efece5"><span style="width:64px;font-size:14px;color:#6f6b64;flex:none">Exam ID</span><input value="{{ lf.code }}" onChange="{{ lf.setCode }}" onKeyDown="{{ lf.enter }}" placeholder="MATH2026" style="flex:1;min-width:0;border:none;background:none;padding:10px 0;font:500 15px 'Geist Mono',monospace;outline:none;color:#1c1b19"></label>
+<label style="display:flex;align-items:center;gap:10px;padding:4px 14px"><span style="width:64px;font-size:14px;color:#6f6b64;flex:none">Token</span><input value="{{ lf.token }}" onChange="{{ lf.setToken }}" onKeyDown="{{ lf.enter }}" placeholder="from the Sync QR card" style="flex:1;min-width:0;border:none;background:none;padding:10px 0;font:500 15px 'Geist Mono',monospace;outline:none;color:#1c1b19"></label>
+</div>
+<div style="font-size:12px;color:#6f6b64;margin:8px 4px 0;line-height:1.45;word-break:break-word">{{ lf.serverText }}</div>
+<sc-if value="{{ lf.hasErr }}" hint-placeholder-val="{{ false }}"><div style="margin-top:12px;background:oklch(0.97 0.03 28);border:1px solid oklch(0.88 0.06 28);color:oklch(0.45 0.13 28);border-radius:14px;padding:11px 13px;font-size:13px;line-height:1.45">{{ lf.err }}</div></sc-if>
+<button onClick="{{ lf.go }}" style="width:100%;margin-top:14px;border:none;border-radius:18px;padding:16px;font-size:16px;font-weight:600;cursor:pointer;background:{{ lf.btnBg }};color:#f6f4ef">{{ lf.btnLabel }}</button>
+<div style="font-size:12px;color:#6f6b64;margin-top:14px;line-height:1.5;padding:0 4px">On the website: Admin → প্রশ্নপত্র, generate the sets, then “সিঙ্ক QR (PDF)”. For a paper made earlier: Admin → OMR উত্তর → look up the Exam ID. Each sheet is graded with the key of the set code bubbled on it.</div>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ isSettings }}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;inset:0;display:flex;flex-direction:column">
+<div style="flex:1;overflow-y:auto;padding:64px 20px 120px">
+<div style="font-size:34px;font-weight:600;letter-spacing:-0.03em;margin-bottom:6px">Settings</div>
+<div style="font:500 11px 'Geist Mono',monospace;text-transform:uppercase;letter-spacing:.1em;color:#6f6b64;margin:18px 4px 8px">Scanner</div>
+<div style="background:#fffefb;border:1px solid #e6e2da;border-radius:20px;overflow:hidden">
+<div style="padding:12px 14px;border-bottom:1px solid #efece5">
+<div style="font-size:15px;font-weight:500">Capture</div>
+<div style="font-size:12px;color:#6f6b64;margin-top:2px">{{ set.captureText }}</div>
+<div style="display:flex;background:#ebe8e1;border-radius:12px;padding:3px;margin-top:10px">
+<button onClick="{{ setAuto }}" style="flex:1;border:none;border-radius:10px;padding:8px;font-size:14px;font-weight:500;cursor:pointer;background:{{ set.aBg }};box-shadow:{{ set.aSh }}">Automatic</button>
+<button onClick="{{ setManual }}" style="flex:1;border:none;border-radius:10px;padding:8px;font-size:14px;font-weight:500;cursor:pointer;background:{{ set.mBg }};box-shadow:{{ set.mSh }}">Shutter button</button>
+</div>
+</div>
+<sc-for list="{{ set.steppers }}" as="sp" hint-placeholder-count="2">
+<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border-bottom:1px solid #efece5">
+<div style="min-width:0"><div style="font-size:15px;font-weight:500">{{ sp.t }}</div><div style="font-size:12px;color:#6f6b64;margin-top:2px;line-height:1.4">{{ sp.d }}</div></div>
+<div style="display:flex;align-items:center;gap:4px;flex:none"><button onClick="{{ sp.dec }}" style="width:36px;height:36px;border-radius:18px;border:1px solid #e6e2da;background:#fffefb;font-size:18px;cursor:pointer">−</button><span style="min-width:48px;text-align:center;font:600 16px 'Geist Mono',monospace">{{ sp.v }}</span><button onClick="{{ sp.inc }}" style="width:36px;height:36px;border-radius:18px;border:1px solid #e6e2da;background:#fffefb;font-size:18px;cursor:pointer">+</button></div>
+</div>
+</sc-for>
+</div>
+<div style="font:500 11px 'Geist Mono',monospace;text-transform:uppercase;letter-spacing:.1em;color:#6f6b64;margin:22px 4px 8px">Pythagoras website</div>
+<div style="background:#fffefb;border:1px solid #e6e2da;border-radius:20px;padding:12px 14px">
+<div style="font-size:12px;color:#6f6b64;margin-bottom:6px">Where answer keys are fetched from</div>
+<div style="display:flex;gap:8px">
+<input value="{{ set.server }}" onChange="{{ set.setServer }}" onKeyDown="{{ set.serverEnter }}" placeholder="https://your-site.com" style="flex:1;min-width:0;box-sizing:border-box;border:1px solid #e6e2da;border-radius:12px;padding:11px 12px;font-size:14px;background:#f6f4ef;font-family:'Geist Mono',monospace;color:#1c1b19;outline:none">
+<button onClick="{{ set.test }}" style="flex:none;border:1px solid #e6e2da;background:#f6f4ef;border-radius:999px;padding:8px 14px;font-size:13px;font-weight:600;cursor:pointer">{{ set.testLabel }}</button>
+</div>
+<div style="display:flex;align-items:flex-start;gap:8px;margin-top:10px"><span style="width:10px;height:10px;border-radius:5px;background:{{ set.srvDot }};flex:none;margin-top:3px"></span><span style="font-size:12px;color:#6f6b64;line-height:1.4;word-break:break-word">{{ set.srvText }}</span></div>
+</div>
+<div style="font:500 11px 'Geist Mono',monospace;text-transform:uppercase;letter-spacing:.1em;color:#6f6b64;margin:22px 4px 8px">School</div>
+<div style="background:#fffefb;border:1px solid #e6e2da;border-radius:20px;padding:12px 14px">
+<div style="font-size:12px;color:#6f6b64;margin-bottom:6px">Printed on every answer sheet</div>
+<input value="{{ set.inst }}" onChange="{{ set.setInst }}" style="width:100%;box-sizing:border-box;border:1px solid #e6e2da;border-radius:12px;padding:11px 12px;font-size:15px;background:#f6f4ef;font-family:inherit;color:#1c1b19;outline:none">
+</div>
+<div style="font-size:12px;color:#a8a39a;text-align:center;margin-top:22px">OMR Scanner · version 1.0 (prototype)</div>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ isDocs }}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;inset:0;display:flex;flex-direction:column">
+<div style="flex:1;overflow-y:auto;padding:64px 20px 120px">
+<div style="font-size:34px;font-weight:600;letter-spacing:-0.03em">Documents</div>
+<div style="font-size:14px;color:#6f6b64;margin-top:4px">Scan paper or ID cards — cropped, straightened and ready to share as PDF.</div>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:18px 0 24px">
+<button onClick="{{ scanDoc }}" style="text-align:left;border:none;background:#1c1b19;color:#f6f4ef;border-radius:20px;padding:16px;cursor:pointer;min-height:120px;display:flex;flex-direction:column;justify-content:space-between" style-active="transform:scale(.98)">
+<span style="position:relative;width:26px;height:32px;border:2.5px solid #f97316;border-radius:4px;box-sizing:border-box"><span style="position:absolute;left:4px;right:4px;top:7px;height:2px;background:#f97316"></span><span style="position:absolute;left:4px;right:8px;top:13px;height:2px;background:#f97316"></span></span>
+<span><span style="display:block;font-size:16px;font-weight:600">Scan document</span><span style="display:block;font-size:12px;color:#a8a39a;margin-top:2px">Pages, notes, forms</span></span>
+</button>
+<button onClick="{{ scanId }}" style="text-align:left;border:1px solid #e6e2da;background:#fffefb;color:#1c1b19;border-radius:20px;padding:16px;cursor:pointer;min-height:120px;display:flex;flex-direction:column;justify-content:space-between" style-active="transform:scale(.98)">
+<span style="position:relative;width:40px;height:26px;border:2.5px solid #1f6f6a;border-radius:5px;box-sizing:border-box"><span style="position:absolute;left:4px;top:5px;width:9px;height:11px;background:#1f6f6a;border-radius:1px"></span><span style="position:absolute;left:16px;right:4px;top:7px;height:2px;background:#1f6f6a"></span></span>
+<span><span style="display:block;font-size:16px;font-weight:600">Scan ID card</span><span style="display:block;font-size:12px;color:#6f6b64;margin-top:2px">Front &amp; back on one page</span></span>
+</button>
+</div>
+<div style="font:500 11px 'Geist Mono',monospace;text-transform:uppercase;letter-spacing:.1em;color:#6f6b64;margin:0 4px 8px">Recent · {{ docsCount }}</div>
+<div style="background:#fffefb;border:1px solid #e6e2da;border-radius:20px;overflow:hidden">
+<sc-for list="{{ docsList }}" as="d" hint-placeholder-count="3">
+<button onClick="{{ d.open }}" style="width:100%;display:flex;align-items:center;gap:14px;padding:12px 14px;border:none;border-bottom:1px solid #efece5;background:none;text-align:left;cursor:pointer" style-hover="background:#faf8f3">
+<span style="width:52px;height:74px;border-radius:4px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.18);flex:none;background:#fff"><div style="zoom:0.0867;width:600px"><dc-import name="Doc Page" kind="{{ d.kind }}" variant="{{ d.variant }}" filter="{{ d.filter }}" hint-size="600px,848px"></dc-import></div></span>
+<span style="flex:1;min-width:0"><span style="display:block;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ d.title }}</span><span style="display:block;font-size:12px;color:#6f6b64;margin-top:3px">{{ d.sub }}</span></span>
+<span style="font:600 10px 'Geist Mono',monospace;color:#b4443a;border:1.5px solid #e2b4ae;border-radius:5px;padding:2px 5px">PDF</span>
+<span style="font-size:18px;color:#a8a39a">›</span>
+</button>
+</sc-for>
+<sc-if value="{{ docsEmpty }}" hint-placeholder-val="{{ false }}"><div style="padding:28px;text-align:center;color:#6f6b64;font-size:14px">No documents yet. Scan a page or an ID card to start.</div></sc-if>
+</div>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ isDocEd }}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;inset:0;display:flex;flex-direction:column">
+<div style="flex:1;overflow-y:auto;padding:58px 20px 120px">
+<div style="display:flex;justify-content:space-between;align-items:center;margin:0 -8px 4px"><button onClick="{{ goDocs }}" style="border:none;background:none;font-size:16px;padding:10px 8px;cursor:pointer;min-height:44px">‹ Documents</button><button onClick="{{ de.del }}" style="border:none;background:none;font-size:14px;color:#b4443a;padding:10px 8px;cursor:pointer">Delete</button></div>
+<input value="{{ de.title }}" onChange="{{ de.setTitle }}" style="width:100%;box-sizing:border-box;border:none;border-bottom:1.5px dashed #d8d3c9;background:none;font-size:24px;font-weight:600;letter-spacing:-0.02em;outline:none;padding:2px 0 6px;font-family:inherit;color:#1c1b19">
+<div style="font-size:13px;color:#6f6b64;margin-top:6px">{{ de.sub }}</div>
+<div style="display:flex;gap:6px;margin:16px 0 6px;flex-wrap:wrap">
+<button onClick="{{ de.add }}" style="border:1px solid #e6e2da;background:#fffefb;border-radius:999px;padding:9px 13px;font-size:13px;font-weight:600;cursor:pointer">+ Add pages</button>
+<button onClick="{{ de.addId }}" style="border:1px solid #e6e2da;background:#fffefb;border-radius:999px;padding:9px 13px;font-size:13px;font-weight:600;cursor:pointer">+ ID card</button>
+<button onClick="{{ de.reverse }}" style="border:1px solid #e6e2da;background:#fffefb;border-radius:999px;padding:9px 13px;font-size:13px;font-weight:600;cursor:pointer">⇅ Reverse</button>
+</div>
+<div style="font-size:12px;color:#6f6b64;margin:4px 2px 12px">Tap a page to crop or change its filter. Use ‹ › to set the order — the PDF follows it.</div>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px">
+<sc-for list="{{ de.pages }}" as="p" hint-placeholder-count="3">
+<div style="background:#fffefb;border:1px solid #e6e2da;border-radius:16px;padding:8px">
+<button onClick="{{ p.open }}" style="display:block;width:100%;height:196px;border:none;background:#ebe8e1;border-radius:10px;cursor:pointer;padding:0;position:relative;overflow:hidden">
+<div style="position:absolute;left:50%;top:50%;width:130px;height:184px;margin:-92px 0 0 -65px;transform:{{ p.tf }};box-shadow:0 2px 6px rgba(0,0,0,.18);background:#fff;transition:transform .2s"><div style="zoom:0.2167;width:600px"><dc-import name="Doc Page" kind="{{ p.kind }}" variant="{{ p.variant }}" filter="{{ p.filter }}" hint-size="600px,848px"></dc-import></div></div>
+<span style="position:absolute;left:8px;top:8px;min-width:24px;height:24px;border-radius:12px;background:#1c1b19;color:#f6f4ef;font:600 12px 'Geist Mono',monospace;display:flex;align-items:center;justify-content:center;padding:0 6px;box-sizing:border-box">{{ p.n }}</span>
+</button>
+<div style="display:flex;align-items:center;justify-content:space-between;margin-top:6px">
+<button onClick="{{ p.left }}" title="Move earlier" style="width:34px;height:34px;border:none;background:#f6f4ef;border-radius:10px;font-size:16px;cursor:pointer;opacity:{{ p.lOp }}">‹</button>
+<span style="font-size:11px;font-weight:600;color:#6f6b64;text-align:center">{{ p.label }}</span>
+<button onClick="{{ p.right }}" title="Move later" style="width:34px;height:34px;border:none;background:#f6f4ef;border-radius:10px;font-size:16px;cursor:pointer;opacity:{{ p.rOp }}">›</button>
+</div>
+</div>
+</sc-for>
+</div>
+</div>
+<div style="position:absolute;left:0;right:0;bottom:0;padding:14px 20px 34px;background:linear-gradient(to top,#f6f4ef 70%,rgba(246,244,239,0))">
+<button onClick="{{ de.exportOpen }}" style="width:100%;border:none;background:#f97316;color:#1c1b19;border-radius:18px;padding:17px;font-size:16px;font-weight:600;cursor:pointer">Export PDF</button>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ isPage }}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;inset:0;display:flex;flex-direction:column;background:#f6f4ef">
+<div style="padding:54px 20px 0">
+<div style="display:flex;justify-content:space-between;align-items:center;margin:0 -8px 6px">
+<button onClick="{{ pe.done }}" style="border:none;background:none;font-size:16px;padding:10px 8px;cursor:pointer;min-height:44px">‹ {{ pe.docTitle }}</button>
+<div style="display:flex;align-items:center;font:500 13px 'Geist Mono',monospace;color:#6f6b64"><button onClick="{{ pe.prev }}" style="border:none;background:none;width:36px;height:40px;font-size:18px;cursor:pointer">‹</button>{{ pe.pos }}<button onClick="{{ pe.next }}" style="border:none;background:none;width:36px;height:40px;font-size:18px;cursor:pointer">›</button></div>
+</div>
+<div style="display:flex;background:#ebe8e1;border-radius:12px;padding:3px">
+<button onClick="{{ pe.toResult }}" style="flex:1;border:none;border-radius:10px;padding:8px;font-size:14px;font-weight:500;cursor:pointer;background:{{ pe.rBg }};box-shadow:{{ pe.rSh }}">Result</button>
+<button onClick="{{ pe.toCrop }}" style="flex:1;border:none;border-radius:10px;padding:8px;font-size:14px;font-weight:500;cursor:pointer;background:{{ pe.cBg }};box-shadow:{{ pe.cSh }}">Adjust corners</button>
+</div>
+</div>
+<div style="flex:1;min-height:0;overflow-y:auto;padding:0 20px 110px">
+<sc-if value="{{ pe.isResult }}" hint-placeholder-val="{{ true }}">
+<div style="height:432px;display:flex;align-items:center;justify-content:center;margin-top:8px">
+<div style="width:300px;height:424px;transform:{{ pe.tf }};transition:transform .25s;box-shadow:0 6px 20px rgba(0,0,0,.18);background:#fff"><div style="zoom:0.5;width:600px"><dc-import name="Doc Page" kind="{{ pe.kind }}" variant="{{ pe.variant }}" filter="{{ pe.filter }}" hint-size="600px,848px"></dc-import></div></div>
+</div>
+<div style="display:flex;gap:8px;align-items:flex-start;font-size:12px;color:oklch(0.45 0.11 150);margin:6px 2px 12px;line-height:1.4"><span style="font-weight:700">✓</span><span>{{ pe.note }}</span></div>
+<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px">
+<sc-for list="{{ pe.filters }}" as="f" hint-placeholder-count="4">
+<button onClick="{{ f.pick }}" style="border:none;background:none;cursor:pointer;padding:0;display:flex;flex-direction:column;align-items:center;gap:5px">
+<span style="width:56px;height:79px;border-radius:6px;overflow:hidden;border:2.5px solid {{ f.border }};box-shadow:0 1px 4px rgba(0,0,0,.15);background:#fff"><div style="zoom:0.0933;width:600px"><dc-import name="Doc Page" kind="{{ f.kind }}" variant="{{ f.variant }}" filter="{{ f.id }}" hint-size="600px,848px"></dc-import></div></span>
+<span style="font-size:12px;font-weight:{{ f.fw }}">{{ f.label }}</span>
+</button>
+</sc-for>
+</div>
+</sc-if>
+<sc-if value="{{ pe.isCrop }}" hint-placeholder-val="{{ false }}">
+<sc-if value="{{ pe.hasSides }}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;background:#ebe8e1;border-radius:12px;padding:3px;margin-top:10px">
+<button onClick="{{ pe.toFront }}" style="flex:1;border:none;border-radius:10px;padding:7px;font-size:13px;font-weight:500;cursor:pointer;background:{{ pe.fBg }};box-shadow:{{ pe.fSh }}">Front photo</button>
+<button onClick="{{ pe.toBack }}" style="flex:1;border:none;border-radius:10px;padding:7px;font-size:13px;font-weight:500;cursor:pointer;background:{{ pe.bBg }};box-shadow:{{ pe.bSh }}">Back photo</button>
+</div>
+</sc-if>
+<div onPointerMove="{{ pe.move }}" onPointerUp="{{ pe.up }}" onPointerLeave="{{ pe.up }}" style="position:relative;width:350px;height:470px;margin-top:10px;border-radius:14px;overflow:hidden;touch-action:none;user-select:none">
+<dc-import name="Desk Photo" tf="{{ pe.photoTf }}" pw="{{ pe.pw }}" ph="{{ pe.ph }}" side="{{ pe.side }}" variant="{{ pe.variant }}" scene="{{ pe.scene }}" hint-size="350px,470px"></dc-import>
+<svg width="350" height="470" style="position:absolute;left:0;top:0;pointer-events:none"><path d="{{ pe.mask }}" style="fill:rgba(18,17,16,.55);fill-rule:evenodd"></path><polygon points="{{ pe.pts }}" style="fill:none;stroke:#f97316;stroke-width:2.5"></polygon></svg>
+<sc-for list="{{ pe.handles }}" as="h" hint-placeholder-count="4"><span onPointerDown="{{ h.down }}" style="position:absolute;left:{{ h.x }};top:{{ h.y }};width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:15px;background:{{ h.bg }};border:2.5px solid #f97316;box-sizing:border-box;cursor:grab;touch-action:none"></span></sc-for>
+</div>
+<div style="display:flex;gap:8px;margin-top:10px">
+<button onClick="{{ pe.auto }}" style="flex:1;border:1px solid #e6e2da;background:#fffefb;border-radius:12px;padding:11px;font-size:14px;font-weight:600;cursor:pointer">Auto-detect edges</button>
+<button onClick="{{ pe.whole }}" style="flex:1;border:1px solid #e6e2da;background:#fffefb;border-radius:12px;padding:11px;font-size:14px;font-weight:600;cursor:pointer">Whole photo</button>
+</div>
+<div style="font-size:12px;color:#6f6b64;text-align:center;margin-top:8px">Drag the orange corners onto the paper’s edges. Everything outside is removed.</div>
+</sc-if>
+</div>
+<div style="position:absolute;left:0;right:0;bottom:0;padding:12px 20px 32px;background:#f6f4ef;border-top:1px solid #e6e2da;display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:8px">
+<button onClick="{{ pe.rotate }}" style="border:1px solid #e6e2da;background:#fffefb;border-radius:14px;padding:13px;font-size:14px;font-weight:600;cursor:pointer">⟳ Rotate</button>
+<button onClick="{{ pe.del }}" style="border:1px solid #e6e2da;background:#fffefb;border-radius:14px;padding:13px;font-size:14px;font-weight:600;cursor:pointer;color:#b4443a">Delete</button>
+<button onClick="{{ pe.done }}" style="border:none;background:#1c1b19;color:#f6f4ef;border-radius:14px;padding:13px;font-size:14px;font-weight:600;cursor:pointer">Done</button>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ showTabs }}" hint-placeholder-val="{{ true }}">
+<div style="position:absolute;left:0;right:0;bottom:0;height:88px;background:rgba(255,254,251,.94);backdrop-filter:blur(12px);border-top:1px solid #e6e2da;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:start;padding:8px 6px 0">
+<button onClick="{{ goHome }}" style="border:none;background:none;height:48px;display:flex;flex-direction:column;align-items:center;gap:5px;cursor:pointer;color:{{ tabFg.home }}"><span style="width:20px;height:16px;border:2px solid currentColor;border-radius:4px;box-sizing:border-box"></span><span style="font-size:11px;font-weight:600">Exams</span></button>
+<button onClick="{{ goInsights }}" style="border:none;background:none;height:48px;display:flex;flex-direction:column;align-items:center;gap:5px;cursor:pointer;color:{{ tabFg.insights }}"><span style="display:flex;align-items:flex-end;gap:2px;height:16px"><span style="width:4px;height:7px;background:currentColor;border-radius:1px"></span><span style="width:4px;height:16px;background:currentColor;border-radius:1px"></span><span style="width:4px;height:11px;background:currentColor;border-radius:1px"></span></span><span style="font-size:11px;font-weight:600">Insights</span></button>
+<div style="display:flex;flex-direction:column;align-items:center;gap:3px;margin-top:-22px">
+<button onClick="{{ scanCont }}" title="Scan sheets" style="border:none;background:#f97316;color:#1c1b19;width:62px;height:62px;border-radius:31px;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 8px 20px rgba(249,115,22,.35)"><span style="width:22px;height:22px;border:2.5px solid #1c1b19;border-radius:6px;box-sizing:border-box;display:flex;align-items:center;justify-content:center"><span style="width:6px;height:6px;border-radius:3px;background:#1c1b19"></span></span></button>
+<span style="font-size:11px;font-weight:600;color:#1c1b19">Scan</span>
+</div>
+<button onClick="{{ goDocs }}" style="border:none;background:none;height:48px;display:flex;flex-direction:column;align-items:center;gap:5px;cursor:pointer;color:{{ tabFg.docs }}"><span style="position:relative;width:14px;height:17px;border:2px solid currentColor;border-radius:2px;box-sizing:border-box"><span style="position:absolute;left:2px;right:2px;top:4px;height:2px;background:currentColor"></span><span style="position:absolute;left:2px;right:4px;top:8px;height:2px;background:currentColor"></span></span><span style="font-size:11px;font-weight:600">Docs</span></button>
+<button onClick="{{ goSettings }}" style="border:none;background:none;height:48px;display:flex;flex-direction:column;align-items:center;gap:5px;cursor:pointer;color:{{ tabFg.settings }}"><span style="position:relative;width:16px;height:16px;border:2px solid currentColor;border-radius:8px;box-sizing:border-box"><span style="position:absolute;left:3px;top:3px;width:6px;height:6px;border-radius:3px;background:currentColor"></span></span><span style="font-size:11px;font-weight:600">Settings</span></button>
+</div>
+</sc-if>
+
+<sc-if value="{{ isScan }}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;inset:0;background:radial-gradient(120% 80% at 50% 45%,#2a2824 0%,#121110 70%);color:#f6f4ef;display:flex;flex-direction:column">
+<div style="padding:58px 16px 0;display:flex;align-items:center;justify-content:space-between">
+<button onClick="{{ stopScan }}" style="width:44px;height:44px;border-radius:22px;border:none;background:rgba(255,255,255,.12);color:#f6f4ef;font-size:18px;cursor:pointer">✕</button>
+<div style="text-align:center"><div style="font-size:15px;font-weight:600">{{ exam.title }}</div><div style="font:500 12px 'Geist Mono',monospace;color:#b9b4aa;margin-top:2px">{{ exam.scanned }} / {{ exam.total }} scanned</div></div>
+<div style="width:44px"></div>
+</div>
+<div style="display:flex;justify-content:center;margin-top:16px"><div style="display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.12);border-radius:999px;padding:8px 14px;font-size:13px;font-weight:500"><span style="width:8px;height:8px;border-radius:4px;background:{{ bracket }}"></span>{{ scanMsg }}</div></div>
+<sc-if value="{{ lvl.show }}" hint-placeholder-val="{{ true }}">
+<div style="display:flex;justify-content:center;margin-top:8px"><div style="display:flex;align-items:center;gap:9px;background:rgba(255,255,255,.07);border-radius:999px;padding:4px 12px 4px 5px">
+<span style="position:relative;width:26px;height:26px;border-radius:13px;border:1.5px solid rgba(255,255,255,.3);box-sizing:border-box;flex:none">
+<span style="position:absolute;left:50%;top:50%;width:11px;height:11px;margin:-5.5px 0 0 -5.5px;border-radius:6px;border:1px dashed rgba(255,255,255,.35);box-sizing:border-box"></span>
+<span style="position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:4px;background:{{ lvl.c }};transform:translate({{ lvl.dx }},{{ lvl.dy }});transition:transform .11s linear,background .2s"></span>
+</span>
+<span style="font:500 12px 'Geist Mono',monospace;color:#d8d3c9;white-space:nowrap">{{ lvl.text }}</span>
+</div></div>
+</sc-if>
+<div style="flex:1;display:flex;align-items:center;justify-content:center">
+<div style="position:relative;width:290px;height:390px">
+<sc-if value="{{ scanDone }}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:10px">
+<div style="font:600 44px 'Geist Mono',monospace">{{ exam.total }}/{{ exam.total }}</div>
+<div style="font-size:16px;color:#d8d3c9">Every sheet is in. Nice work.</div>
+<button onClick="{{ stopScan }}" style="margin-top:12px;border:none;background:#f6f4ef;color:#1c1b19;border-radius:999px;padding:14px 24px;font-size:15px;font-weight:600;cursor:pointer">Review results</button>
+</div>
+</sc-if>
+<sc-if value="{{ scanActive }}" hint-placeholder-val="{{ true }}">
+<div style="position:absolute;left:50%;top:50%;width:{{ vf.w }};height:{{ vf.h }};margin-left:{{ vf.ml }};margin-top:{{ vf.mt }};background:#fff;border-radius:2px;overflow:hidden;box-shadow:0 20px 40px rgba(0,0,0,.5);transform:{{ sheetTf }};transition:transform .25s ease-out;outline:2px solid {{ vf.quadC }};outline-offset:2px">
+<div style="zoom:{{ vf.z }};width:820px;pointer-events:none"><dc-import name="OMR Sheet" institution="{{ vf.inst }}" exam-name="{{ vf.exam }}" questions="{{ vf.n }}" options="{{ vf.opts }}" label-style="{{ vf.labels }}" language="{{ vf.lang }}" roll-digits="{{ vf.roll }}" set-code="{{ vf.set }}" name-fields="{{ vf.name }}" scan="{{ vf.scan }}" hint-size="820px,700px"></dc-import></div>
+<span style="position:absolute;left:{{ vf.co }};top:{{ vf.co }};width:14px;height:14px;border-radius:7px;border:2px solid {{ vf.cornerC }};box-sizing:border-box;pointer-events:none"></span>
+<span style="position:absolute;right:{{ vf.co }};top:{{ vf.co }};width:14px;height:14px;border-radius:7px;border:2px solid {{ vf.cornerC }};box-sizing:border-box;pointer-events:none"></span>
+<span style="position:absolute;left:{{ vf.co }};bottom:{{ vf.co }};width:14px;height:14px;border-radius:7px;border:2px solid {{ vf.cornerC }};box-sizing:border-box;pointer-events:none"></span>
+<span style="position:absolute;right:{{ vf.co }};bottom:{{ vf.co }};width:14px;height:14px;border-radius:7px;border:2px solid {{ vf.cornerC }};box-sizing:border-box;pointer-events:none"></span>
+</div>
+<span style="position:absolute;left:0;top:0;width:44px;height:44px;border-left:3px solid {{ bracket }};border-top:3px solid {{ bracket }};border-top-left-radius:16px;transition:border-color .2s"></span>
+<span style="position:absolute;right:0;top:0;width:44px;height:44px;border-right:3px solid {{ bracket }};border-top:3px solid {{ bracket }};border-top-right-radius:16px;transition:border-color .2s"></span>
+<span style="position:absolute;left:0;bottom:0;width:44px;height:44px;border-left:3px solid {{ bracket }};border-bottom:3px solid {{ bracket }};border-bottom-left-radius:16px;transition:border-color .2s"></span>
+<span style="position:absolute;right:0;bottom:0;width:44px;height:44px;border-right:3px solid {{ bracket }};border-bottom:3px solid {{ bracket }};border-bottom-right-radius:16px;transition:border-color .2s"></span>
+<div style="position:absolute;left:4px;right:4px;top:{{ scanLineTop }};height:2px;background:{{ bracket }};opacity:{{ scanLineOp }};box-shadow:0 0 12px {{ bracket }};transition:top .11s linear"></div>
+<sc-if value="{{ showResult }}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;left:50%;bottom:-20px;transform:translateX(-50%);background:#f6f4ef;color:#1c1b19;border-radius:999px;padding:10px 16px;display:flex;align-items:center;gap:10px;white-space:nowrap;box-shadow:0 10px 30px rgba(0,0,0,.4)"><span style="width:10px;height:10px;border-radius:5px;background:oklch(0.56 0.13 150)"></span><span style="font-size:14px;font-weight:600">{{ lastName }}</span><span style="font:600 14px 'Geist Mono',monospace">{{ lastScore }}</span><sc-if value="{{ lastFlag }}" hint-placeholder-val="{{ false }}"><span style="font-size:11px;font-weight:600;color:oklch(0.5 0.12 70)">{{ lastFlagText }}</span></sc-if></div>
+</sc-if>
+</sc-if>
+<div style="position:absolute;inset:-200px;background:#fff;opacity:{{ flashOp }};pointer-events:none;transition:opacity .25s"></div>
+</div>
+</div>
+<div style="padding:0 24px 40px">
+<div style="display:flex;justify-content:center;margin-bottom:18px"><div style="display:flex;background:rgba(255,255,255,.1);border-radius:999px;padding:3px">
+<button onClick="{{ setAuto }}" style="border:none;border-radius:999px;padding:7px 16px;font-size:13px;font-weight:600;cursor:pointer;background:{{ autoBg }};color:{{ autoFg }}">Auto</button>
+<button onClick="{{ setManual }}" style="border:none;border-radius:999px;padding:7px 16px;font-size:13px;font-weight:600;cursor:pointer;background:{{ manBg }};color:{{ manFg }}">Manual</button>
+</div></div>
+<div style="display:grid;grid-template-columns:1fr auto 1fr;align-items:center">
+<div style="display:flex;flex-direction:column;gap:2px"><span style="font:600 20px 'Geist Mono',monospace">{{ sessionCount }}</span><span style="font-size:12px;color:#b9b4aa">this session</span></div>
+<button onClick="{{ shutter }}" style="width:78px;height:78px;border-radius:39px;border:4px solid #f6f4ef;background:transparent;padding:5px;cursor:pointer;box-sizing:border-box" style-active="transform:scale(.94)"><span style="display:block;width:100%;height:100%;border-radius:50%;background:{{ shutterBg }};transition:background .2s"></span></button>
+<div style="display:flex;justify-content:flex-end"><button onClick="{{ stopScan }}" style="border:none;background:rgba(255,255,255,.12);color:#f6f4ef;border-radius:999px;padding:12px 18px;font-size:14px;font-weight:600;cursor:pointer">Done</button></div>
+</div>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ sheetFull }}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;inset:0;z-index:4;background:#1c1b19;display:flex;flex-direction:column">
+<div style="padding:58px 16px 12px;display:flex;justify-content:space-between;align-items:center;color:#f6f4ef">
+<button onClick="{{ closeFull }}" style="width:44px;height:44px;border-radius:22px;border:none;background:rgba(255,255,255,.12);color:#f6f4ef;font-size:18px;cursor:pointer">✕</button>
+<span style="font:500 13px 'Geist Mono',monospace;color:#b9b4aa;text-align:center">{{ full.title }}</span>
+<button onClick="{{ toggleFit }}" style="border:none;background:rgba(255,255,255,.12);color:#f6f4ef;border-radius:999px;padding:11px 16px;font:600 13px 'Geist Mono',monospace;cursor:pointer">{{ fitLabel }}</button>
+</div>
+<div style="flex:1;overflow:auto;padding:12px 12px 40px">
+<div style="zoom:{{ fullZoom }};width:820px;box-shadow:0 10px 40px rgba(0,0,0,.5)"><dc-import name="OMR Sheet" institution="{{ full.inst }}" exam-name="{{ full.exam }}" questions="{{ full.n }}" options="{{ full.opts }}" label-style="{{ full.labels }}" language="{{ full.lang }}" roll-digits="{{ full.roll }}" set-code="{{ full.set }}" name-fields="{{ full.name }}" scan="{{ full.scan }}" hint-size="820px,700px"></dc-import></div>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ isEdit }}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;justify-content:flex-end">
+<div onClick="{{ closeEdit }}" style="position:absolute;inset:0;background:rgba(28,27,25,.45)"></div>
+<div style="position:relative;background:#f6f4ef;border-radius:28px 28px 0 0;padding:10px 20px 34px;box-shadow:0 -10px 30px rgba(0,0,0,.15)">
+<div style="width:36px;height:5px;border-radius:3px;background:#d6d1c7;margin:0 auto 12px"></div>
+<div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+<div style="font-size:20px;font-weight:600;letter-spacing:-0.02em">{{ ed.title }}</div>
+<button onClick="{{ closeEdit }}" style="border:none;background:none;font-size:15px;padding:10px 0 10px 10px;cursor:pointer;color:#6f6b64">Cancel</button>
+</div>
+<div style="font-size:13px;color:#6f6b64">{{ ed.sub }}</div>
+
+<sc-if value="{{ ed.isRoll }}" hint-placeholder-val="{{ true }}">
+<div style="margin-top:14px;background:#fffefb;border:1px solid #e6e2da;border-radius:18px;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px">
+<span style="font:600 32px 'Geist Mono',monospace;letter-spacing:.12em;color:{{ ed.digitFg }}">{{ ed.display }}</span>
+<span style="font-size:14px;font-weight:500;color:{{ ed.matchFg }};text-align:right;line-height:1.3">{{ ed.match }}</span>
+</div>
+<sc-if value="{{ ed.hasSugg }}" hint-placeholder-val="{{ true }}">
+<div style="font:500 11px 'Geist Mono',monospace;text-transform:uppercase;letter-spacing:.1em;color:#6f6b64;margin:14px 0 8px">Not scanned yet · likely match</div>
+<div style="display:flex;gap:6px;overflow-x:auto;margin:0 -20px;padding:0 20px">
+<sc-for list="{{ ed.sugg }}" as="g" hint-placeholder-count="4">
+<button onClick="{{ g.pick }}" style="flex:none;border:1px solid {{ g.border }};background:{{ g.bg }};color:{{ g.fg }};border-radius:999px;padding:8px 12px;font-size:13px;font-weight:500;cursor:pointer;white-space:nowrap"><span style="font-family:'Geist Mono',monospace;font-weight:600">{{ g.roll }}</span> {{ g.name }}</button>
+</sc-for>
+</div>
+</sc-if>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:14px">
+<sc-for list="{{ ed.keys }}" as="k" hint-placeholder-count="12">
+<button onClick="{{ k.tap }}" style="height:48px;border:none;border-radius:14px;background:{{ k.bg }};font:600 20px 'Geist Mono',monospace;cursor:pointer;color:#1c1b19" style-active="transform:scale(.96)">{{ k.label }}</button>
+</sc-for>
+</div>
+</sc-if>
+
+<sc-if value="{{ ed.isSet }}" hint-placeholder-val="{{ false }}">
+<div style="margin-top:14px;background:#fffefb;border:1px solid #e6e2da;border-radius:18px;padding:6px 16px;display:flex;align-items:center;gap:12px">
+<input value="{{ ed.code }}" onChange="{{ ed.setCode }}" inputmode="numeric" placeholder="___" style="width:90px;border:none;background:none;font:600 32px 'Geist Mono',monospace;letter-spacing:.12em;outline:none;color:#1c1b19;padding:6px 0">
+<span style="flex:1;text-align:right;font-size:14px;font-weight:500;color:{{ ed.codeFg }};line-height:1.3">{{ ed.codeMsg }}</span>
+</div>
+<div style="font:500 11px 'Geist Mono',monospace;text-transform:uppercase;letter-spacing:.1em;color:#6f6b64;margin:14px 0 8px">{{ ed.setsHeading }}</div>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
+<sc-for list="{{ ed.sets }}" as="g" hint-placeholder-count="4">
+<button onClick="{{ g.pick }}" style="border:2px solid {{ g.border }};background:{{ g.bg }};color:{{ g.fg }};border-radius:16px;padding:12px 14px;cursor:pointer;text-align:left">
+<span style="display:block;font:600 22px 'Geist Mono',monospace">{{ g.code }}</span>
+<span style="display:block;font-size:12px;opacity:.75;margin-top:2px">would score {{ g.scoreTxt }}</span>
+</button>
+</sc-for>
+</div>
+<div style="font-size:12px;color:#6f6b64;margin-top:10px;line-height:1.5">Each set has its own answer key. The sheet is re-graded against the set you choose — the set it scores far higher on is usually the right one.</div>
+</sc-if>
+
+<button onClick="{{ ed.save }}" style="width:100%;margin-top:16px;border:none;background:{{ ed.saveBg }};color:#f6f4ef;border-radius:18px;padding:17px;font-size:16px;font-weight:600;cursor:pointer">{{ ed.saveLabel }}</button>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ isDcam }}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;inset:0;background:#121110;color:#f6f4ef;display:flex;flex-direction:column">
+<div style="padding:54px 16px 0;display:flex;align-items:center;justify-content:space-between">
+<button onClick="{{ dc.close }}" style="width:44px;height:44px;border-radius:22px;border:none;background:rgba(255,255,255,.12);color:#f6f4ef;font-size:18px;cursor:pointer">✕</button>
+<div style="text-align:center"><div style="font-size:15px;font-weight:600">{{ dc.title }}</div><div style="font:500 12px 'Geist Mono',monospace;color:#b9b4aa;margin-top:2px">{{ dc.count }}</div></div>
+<button onClick="{{ dc.toggleAuto }}" style="height:34px;border:none;border-radius:17px;padding:0 13px;font-size:13px;font-weight:600;cursor:pointer;background:{{ dc.autoBg }};color:{{ dc.autoFg }}">{{ dc.autoLabel }}</button>
+</div>
+<div style="display:flex;justify-content:center;margin-top:10px"><div style="display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.12);border-radius:999px;padding:8px 14px;font-size:13px;font-weight:500;max-width:330px"><span style="width:8px;height:8px;border-radius:4px;background:{{ dc.msgDot }};flex:none"></span>{{ dc.msg }}</div></div>
+<div style="position:relative;width:350px;height:470px;margin:10px auto 0;border-radius:18px;overflow:hidden">
+<dc-import name="Desk Photo" tf="{{ dc.tf }}" pw="{{ dc.pw }}" ph="{{ dc.ph }}" side="{{ dc.side }}" variant="{{ dc.variant }}" scene="{{ dc.scene }}" hint-size="350px,470px"></dc-import>
+<svg width="350" height="470" style="position:absolute;left:0;top:0;pointer-events:none"><polygon points="{{ dc.pts }}" style="fill:{{ dc.fill }};stroke:{{ dc.stroke }};stroke-width:2.5;stroke-dasharray:{{ dc.dash }};stroke-linejoin:round"></polygon></svg>
+<sc-for list="{{ dc.dots }}" as="d" hint-placeholder-count="4"><span style="position:absolute;left:{{ d.x }};top:{{ d.y }};width:14px;height:14px;border-radius:7px;background:{{ d.c }};border:2px solid #fff;box-sizing:border-box"></span></sc-for>
+<div style="position:absolute;inset:0;background:#fff;opacity:{{ dc.flash }};pointer-events:none;transition:opacity .25s"></div>
+</div>
+<div style="display:flex;justify-content:center;margin-top:14px"><div style="display:flex;background:rgba(255,255,255,.1);border-radius:999px;padding:3px">
+<button onClick="{{ dc.toDoc }}" style="border:none;border-radius:999px;padding:7px 16px;font-size:13px;font-weight:600;cursor:pointer;background:{{ dc.mDocBg }};color:{{ dc.mDocFg }}">Document</button>
+<button onClick="{{ dc.toId }}" style="border:none;border-radius:999px;padding:7px 16px;font-size:13px;font-weight:600;cursor:pointer;background:{{ dc.mIdBg }};color:{{ dc.mIdFg }}">ID card</button>
+</div></div>
+<div style="display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:12px 24px 0">
+<div>
+<sc-if value="{{ dc.hasLast }}" hint-placeholder-val="{{ false }}"><span style="position:relative;display:block;width:44px;height:62px;border-radius:4px;overflow:hidden;border:2px solid #f6f4ef;background:#fff"><div style="zoom:0.0733;width:600px"><dc-import name="Doc Page" kind="{{ dc.lastKind }}" variant="{{ dc.lastVariant }}" filter="enhanced" hint-size="600px,848px"></dc-import></div></span></sc-if>
+</div>
+<button onClick="{{ dc.shutter }}" title="Capture" style="width:74px;height:74px;border-radius:37px;border:4px solid #f6f4ef;background:transparent;padding:5px;cursor:pointer;box-sizing:border-box" style-active="transform:scale(.94)"><span style="display:block;width:100%;height:100%;border-radius:50%;background:{{ dc.shutterBg }};transition:background .2s"></span></button>
+<div style="display:flex;justify-content:flex-end"><button onClick="{{ dc.done }}" style="border:none;background:#f6f4ef;color:#1c1b19;border-radius:999px;padding:12px 18px;font-size:14px;font-weight:600;cursor:pointer">{{ dc.doneLabel }}</button></div>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ docExport }}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;justify-content:flex-end">
+<div onClick="{{ xp.close }}" style="position:absolute;inset:0;background:rgba(28,27,25,.45)"></div>
+<div style="position:relative;background:#f6f4ef;border-radius:28px 28px 0 0;padding:10px 20px 32px;box-shadow:0 -10px 30px rgba(0,0,0,.15)">
+<div style="width:36px;height:5px;border-radius:3px;background:#d6d1c7;margin:0 auto 12px"></div>
+<div style="display:flex;justify-content:space-between;align-items:center"><div style="font-size:20px;font-weight:600;letter-spacing:-0.02em">Export PDF</div><button onClick="{{ xp.close }}" style="border:none;background:none;font-size:15px;color:#6f6b64;padding:10px 0 10px 10px;cursor:pointer">Cancel</button></div>
+<div style="font-size:12px;color:#6f6b64;margin:10px 0 6px">File name</div>
+<div style="display:flex;align-items:center;background:#fffefb;border:1px solid #e6e2da;border-radius:12px;padding:0 12px"><input value="{{ xp.name }}" onChange="{{ xp.setName }}" style="flex:1;min-width:0;border:none;background:none;padding:12px 0;font-size:15px;outline:none;font-family:inherit;color:#1c1b19"><span style="font:500 13px 'Geist Mono',monospace;color:#8a857c">.pdf</span></div>
+<div style="font-size:12px;color:#6f6b64;margin:14px 0 6px">Page order</div>
+<div style="display:flex;gap:8px;overflow-x:auto;margin:0 -20px;padding:2px 20px 4px">
+<sc-for list="{{ xp.order }}" as="o" hint-placeholder-count="3">
+<span style="position:relative;flex:none;width:46px;height:65px;border-radius:4px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.18);background:#fff"><div style="zoom:0.0767;width:600px"><dc-import name="Doc Page" kind="{{ o.kind }}" variant="{{ o.variant }}" filter="{{ o.filter }}" page-num="{{ o.num }}" hint-size="600px,848px"></dc-import></div><span style="position:absolute;right:2px;bottom:2px;min-width:16px;height:16px;border-radius:8px;background:#1c1b19;color:#f6f4ef;font:600 10px 'Geist Mono',monospace;display:flex;align-items:center;justify-content:center">{{ o.n }}</span></span>
+</sc-for>
+</div>
+<div style="font-size:12px;color:#6f6b64;margin:14px 0 6px">Page size</div>
+<div style="display:flex;background:#ebe8e1;border-radius:12px;padding:3px"><sc-for list="{{ xp.sizes }}" as="o" hint-placeholder-count="3"><button onClick="{{ o.pick }}" style="flex:1;border:none;border-radius:10px;padding:8px 4px;font-size:13px;font-weight:500;cursor:pointer;background:{{ o.bg }};box-shadow:{{ o.sh }}">{{ o.label }}</button></sc-for></div>
+<div style="font-size:12px;color:#6f6b64;margin:12px 0 6px">Quality</div>
+<div style="display:flex;background:#ebe8e1;border-radius:12px;padding:3px"><sc-for list="{{ xp.quals }}" as="o" hint-placeholder-count="3"><button onClick="{{ o.pick }}" style="flex:1;border:none;border-radius:10px;padding:8px 4px;font-size:13px;font-weight:500;cursor:pointer;background:{{ o.bg }};box-shadow:{{ o.sh }}">{{ o.label }}</button></sc-for></div>
+<div style="display:flex;align-items:center;justify-content:space-between;margin-top:14px"><span style="font-size:14px;font-weight:500">Page numbers</span><button onClick="{{ xp.toggleNums }}" style="width:52px;height:32px;border-radius:16px;border:none;background:{{ xp.numsBg }};padding:3px;cursor:pointer;transition:background .15s"><span style="display:block;width:26px;height:26px;border-radius:13px;background:#fff;transform:{{ xp.numsTf }};transition:transform .15s;box-shadow:0 1px 3px rgba(0,0,0,.2)"></span></button></div>
+<div style="font:500 12px 'Geist Mono',monospace;color:#6f6b64;text-align:center;margin-top:16px">{{ xp.summary }}</div>
+<button onClick="{{ xp.go }}" style="width:100%;margin-top:10px;border:none;background:#f97316;color:#1c1b19;border-radius:18px;padding:16px;font-size:16px;font-weight:600;cursor:pointer">Export PDF</button>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ setPick }}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;justify-content:flex-end">
+<div onClick="{{ closeSetPick }}" style="position:absolute;inset:0;background:rgba(28,27,25,.45)"></div>
+<div style="position:relative;background:#f6f4ef;border-radius:28px 28px 0 0;padding:10px 20px 30px;height:80%;box-sizing:border-box;display:flex;flex-direction:column;box-shadow:0 -10px 30px rgba(0,0,0,.15)">
+<div style="width:36px;height:5px;border-radius:3px;background:#d6d1c7;margin:0 auto 12px;flex:none"></div>
+<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex:none">
+<div style="font-size:20px;font-weight:600;letter-spacing:-0.02em">Choose set</div>
+<button onClick="{{ closeSetPick }}" style="border:none;background:none;font-size:15px;font-weight:600;padding:10px 0 10px 10px;cursor:pointer">Done</button>
+</div>
+<div style="font-size:13px;color:#6f6b64;flex:none">{{ sp.sub }}</div>
+<div style="display:flex;align-items:center;gap:10px;background:#fffefb;border:1px solid #e6e2da;border-radius:14px;padding:0 12px;margin-top:12px;flex:none">
+<span style="width:13px;height:13px;border:2px solid #8a857c;border-radius:50%;box-sizing:border-box;flex:none"></span>
+<input value="{{ sp.q }}" onChange="{{ sp.setQ }}" inputmode="numeric" placeholder="Type a set code, e.g. 214" style="flex:1;min-width:0;border:none;background:none;padding:12px 0;font:500 16px 'Geist Mono',monospace;outline:none;color:#1c1b19">
+</div>
+<div style="display:flex;gap:6px;margin:10px -20px 0;padding:0 20px;overflow-x:auto;flex:none">
+<sc-for list="{{ sp.filters }}" as="f" hint-placeholder-count="5">
+<button onClick="{{ f.pick }}" style="flex:none;border:1px solid {{ f.border }};background:{{ f.bg }};color:{{ f.fg }};border-radius:999px;padding:7px 11px;font-size:13px;font-weight:500;cursor:pointer;white-space:nowrap">{{ f.label }} <span style="font-family:'Geist Mono',monospace;opacity:.7">{{ f.count }}</span></button>
+</sc-for>
+</div>
+<div style="flex:1;min-height:0;overflow-y:auto;margin-top:12px">
+<sc-if value="{{ sp.canAdd }}" hint-placeholder-val="{{ false }}">
+<button onClick="{{ sp.add }}" style="width:100%;margin-bottom:10px;border:1.5px dashed #b9b4aa;background:none;border-radius:14px;padding:13px;font-size:14px;font-weight:600;cursor:pointer;color:#1c1b19">+ Add Set {{ sp.q }} and enter its key manually</button>
+</sc-if>
+<div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px">
+<sc-for list="{{ sp.items }}" as="g" hint-placeholder-count="20">
+<button onClick="{{ g.pick }}" style="border:1px solid {{ g.border }};background:{{ g.bg }};color:{{ g.fg }};border-radius:12px;padding:7px 2px;cursor:pointer;text-align:center">
+<span style="display:block;font:600 15px 'Geist Mono',monospace">{{ g.code }}</span>
+<span style="display:block;font:500 10px 'Geist Mono',monospace;margin-top:1px;color:{{ g.noteFg }};white-space:nowrap">{{ g.note }}</span>
+</button>
+</sc-for>
+</div>
+<sc-if value="{{ sp.empty }}" hint-placeholder-val="{{ false }}"><div style="padding:24px;text-align:center;color:#6f6b64;font-size:14px">{{ sp.emptyText }}</div></sc-if>
+</div>
+</div>
+</div>
+</sc-if>
+
+<div style="position:absolute;top:0;left:0;right:0;height:54px;display:flex;justify-content:space-between;align-items:center;padding:4px 34px 0;box-sizing:border-box;color:{{ sbColor }};pointer-events:none;z-index:5">
+<span style="font-size:16px;font-weight:600">9:41</span>
+<span style="display:flex;gap:6px;align-items:center"><span style="display:flex;gap:2px;align-items:flex-end"><span style="width:3px;height:5px;background:currentColor;border-radius:1px"></span><span style="width:3px;height:7px;background:currentColor;border-radius:1px"></span><span style="width:3px;height:9px;background:currentColor;border-radius:1px"></span><span style="width:3px;height:11px;background:currentColor;border-radius:1px"></span></span><span style="width:24px;height:12px;border:1.5px solid currentColor;border-radius:4px;padding:1.5px;box-sizing:border-box;opacity:.9"><span style="display:block;width:70%;height:100%;background:currentColor;border-radius:1.5px"></span></span></span>
+</div>
+<div style="position:absolute;top:11px;left:50%;transform:translateX(-50%);width:124px;height:36px;border-radius:20px;background:#000;z-index:6"></div>
+<sc-if value="{{ hasToast }}" hint-placeholder-val="{{ false }}"><div style="position:absolute;top:60px;left:20px;right:20px;z-index:7;background:#1c1b19;color:#f6f4ef;border-radius:16px;padding:14px 16px;font-size:14px;font-weight:500;box-shadow:0 12px 30px rgba(0,0,0,.25)">{{ toast }}</div></sc-if>
+<div style="position:absolute;bottom:8px;left:50%;transform:translateX(-50%);width:134px;height:5px;border-radius:3px;background:{{ sbColor }};z-index:6"></div>
+</div>
+</div>
+
+<div style="max-width:300px;display:flex;flex-direction:column;gap:14px;font-size:14px;line-height:1.55;color:#4a4740">
+<div style="font:500 11px 'Geist Mono',monospace;text-transform:uppercase;letter-spacing:.1em;color:#6f6b64">OMR Scanner · prototype</div>
+<div style="font-size:22px;font-weight:600;letter-spacing:-0.02em;color:#1c1b19;line-height:1.2">Grade a stack of bubble sheets in the time it takes to flip them.</div>
+<div>Every exam follows the same four steps. The exam screen shows where you are and what still needs you.</div>
+<div style="display:flex;flex-direction:column;gap:10px">
+<sc-for list="{{ guide }}" as="g" hint-placeholder-count="4">
+<div style="display:flex;gap:12px"><span style="width:24px;height:24px;border-radius:12px;background:#1c1b19;color:#f6f4ef;font:600 12px 'Geist Mono',monospace;display:flex;align-items:center;justify-content:center;flex:none">{{ g.n }}</span><div><div style="font-weight:600;color:#1c1b19">{{ g.t }}</div><div style="font-size:13px">{{ g.d }}</div></div></div>
+</sc-for>
+</div>
+<div style="border-top:1px solid #d8d3c9;padding-top:12px;display:flex;flex-direction:column;gap:6px;font-size:13px">
+<div style="font:500 11px 'Geist Mono',monospace;text-transform:uppercase;letter-spacing:.1em;color:#6f6b64">Try in this demo</div>
+<div>Biology has no answer key — open it and follow the setup steps.</div>
+<div>Home → Import exam from Pythagoras: paste the Sync QR link of a paper generated on your site. Every set’s key comes from its database, and each sheet is graded with the key of the set it bubbled.</div>
+<div>Physics has sheets to review: a wrong roll, a double-filled roll, an unreadable set code.</div>
+<div>Scan any exam to watch tilted and upside-down sheets get straightened.</div>
+<div>Docs tab → Scan ID card: capture the front, flip, capture the back — both land on one page. Open a page to drag its corners or change the filter, then Export PDF.</div>
+</div>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;scanMode&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;Auto&quot;,&quot;Manual&quot;],&quot;default&quot;:&quot;Auto&quot;,&quot;tsType&quot;:&quot;'Auto'|'Manual'&quot;},&quot;startScreen&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;Home&quot;,&quot;Scanner&quot;,&quot;Review&quot;,&quot;Insights&quot;,&quot;Sheet builder&quot;,&quot;Documents&quot;,&quot;Document scanner&quot;],&quot;default&quot;:&quot;Home&quot;,&quot;tsType&quot;:&quot;string&quot;}}">
+class Component extends DCLogic {
+  static NAMES = ['Aditi Sharma','Rohan Mehta','Kavya Iyer','Arjun Nair','Meera Pillai','Ishaan Gupta','Sara Khan','Vikram Rao','Ananya Das','Kabir Singh','Nisha Verma','Dev Patel','Tara Joshi','Yash Malhotra','Riya Kapoor','Aman Bhatt','Zoya Ali','Neel Desai','Pooja Reddy','Karan Sethi','Leela Menon','Omar Shaikh','Diya Bose','Farhan Qureshi','Ira Chawla','Manav Jain','Sana Mirza','Tejas Kulkarni','Uma Krishnan','Varun Ghosh','Aisha Siddiqui'];
+  static rng(seed) { let s = Math.floor(seed) % 2147483647; if (s <= 0) s += 2147483646; return () => ((s = s * 16807 % 2147483647) - 1) / 2147483646; }
+  static gen(key, r, opts) {
+    const p = 0.42 + r() * 0.52, o = opts || 5;
+    const other = (k) => (k + 1 + Math.floor(r() * (o - 1))) % o;
+    return key.map(k => {
+      if (k < 0) return { v: Math.floor(r() * o) };
+      const x = r();
+      if (x < 0.035) return { v: -1 };
+      if (x < 0.07) {
+        // two bubbles filled: sometimes one is an erased change of mind (much lighter), sometimes a genuine double
+        const pair = r() < 0.5 ? [k, other(k)] : [other(k), k];
+        return Component.readPair(pair, r() < 0.45 ? [0.92, 0.28] : [0.9, 0.84]);
+      }
+      return r() < p ? { v: k } : { v: other(k) };
+    });
+  }
+  // how the reader decides a question with two marks: a mark under 55% of the darker one's darkness counts as erased
+  static ERASE_RATIO = 0.55;
+  static readPair(pair, fill) {
+    const [a, b] = fill[0] >= fill[1] ? [0, 1] : [1, 0];
+    if (fill[b] < fill[a] * Component.ERASE_RATIO) return { v: pair[a], erased: pair[b], multi: pair, fill };
+    return { v: -2, multi: pair, fill };
+  }
+  static INST = 'Jalalabad Cantonment Public School & College';
+  static SETS = ['101', '102', '103', '104'];
+  static setsFor(L) { return L.set ? Component.SETS : ['—']; }
+  static labelsFor(L) { return L.labels === 'ক খ গ' ? ['ক', 'খ', 'গ', 'ঘ', 'ঙ', 'চ'] : L.labels === '1 2 3' ? ['1', '2', '3', '4', '5', '6'] : ['A', 'B', 'C', 'D', 'E', 'F']; }
+  // resize a key to a new question/option count; new questions start unset (-1)
+  static fitKey(k, n, opts) { return Array.from({ length: n }, (_, i) => k && i < k.length && k[i] >= 0 ? k[i] % opts : -1); }
+  static rollOf(i, L) { return String(i + 1).padStart(L.roll || 2, '0'); }
+  // mirrors the OMR Sheet component's own layout maths, so the viewfinder can size the real sheet
+  static sheetH(L) {
+    const idW = (L.roll > 0 ? L.roll * 28 + 34 : 0) + (L.set ? 3 * 28 + 34 : 0);
+    const colW = 44 + L.opts * 26;
+    const cols = Math.max(1, Math.min(Math.floor((716 - idW) / colW), Math.ceil(L.n / 10)));
+    const per = Math.ceil(L.n / cols);
+    const ansH = 40 + 18 + per * 22 + (per - 1) * 6;
+    const idH = (L.roll > 0 || L.set) ? 22 + 22 + 8 + 10 * 22 + 9 * 6 + 16 : 0;
+    return 40 + 84 + (L.name ? 14 + 66 : 0) + 14 + Math.max(ansH, idH) + 16 + 18 + 4 + 14 + 60;
+  }
+  static exam(id, title, cls, date, total, scanned, seed, layout) {
+    const r = Component.rng(seed);
+    const L = { inst: Component.INST, name: true, ...layout };
+    const sets = Component.setsFor(L);
+    // every set code has its own independent answer key
+    const keys = Object.fromEntries(sets.map(st => [st, Array.from({ length: L.n }, () => Math.floor(r() * L.opts))]));
+    const roster = Component.NAMES.slice(0, total).map((name, i) => ({ name, roll: Component.rollOf(i, L) }));
+    const sheets = roster.slice(0, scanned).map((s, i) => {
+      const set = sets[i % sets.length], k = keys[set];
+      let answers = Component.gen(k, r, L.opts);
+      if (scanned === total) answers = answers.map((a, qi) => a.v === -1 ? { v: k[qi] } : a);
+      return { id: id + '-' + s.roll, trueRoll: s.roll, trueSet: set, roll: s.roll, set, answers, time: `${1 + Math.floor(i / 8)}:${String((i * 7 + 3) % 60).padStart(2, '0')} PM`, approved: scanned === total, edited: {} };
+    });
+    if (scanned < total && sheets.length >= 10) {
+      sheets[3].roll = '8' + sheets[3].roll.slice(1);   // stray mark in the first roll column → roll not on list
+      if (L.roll >= 2) {                                  // two bubbles filled in one roll column
+        const t = sheets[5].roll, ci = L.roll - 1, alt = String((+t[ci] + 3) % 10);
+        sheets[5].roll = t.slice(0, ci) + '?' + t.slice(ci + 1);
+        sheets[5].rollX = [{ c: ci, d: t[ci] }, { c: ci, d: alt }];
+      }
+      if (L.set) sheets[6].set = sheets[6].set[0] + '?' + sheets[6].set[2]; // middle set digit left blank
+      sheets[9].roll = sheets[1].roll;                    // student bubbled a classmate's roll
+    }
+    sheets.forEach(sh => { sh.raw = { answers: sh.answers, roll: sh.roll, set: sh.set, rollX: sh.rollX || null, setX: null }; delete sh.rollX; });
+    // how each photo was taken: tilt the reader straightened, in-plane turn, upside down (own rng so answers stay put)
+    const r2 = Component.rng(seed + 99);
+    sheets.forEach(sh => { sh.skew = { tilt: Math.round(r2() * 22), rot: Math.round((r2() - 0.5) * 16), flip: r2() < 0.08 }; });
+    // what to do when a question has two firm marks: 'wrong' (no marks, board rule) or 'review' (teacher picks)
+    return { id, title, cls, date, keys, sets, roster, sheets, total, layout: L, keySrc: {}, rules: { double: 'wrong' } };
+  }
+  // demo data: three local exams. Real answer keys come from the Pythagoras website (see "Pythagoras link" below).
+  static seedData() {
+    const phy = Component.exam('phy', 'Physics · Unit 3 Quiz', 'Grade 10 · Section B', 'Nov 6', 28, 12, 7, { n: 30, opts: 4, labels: 'A B C', lang: 'English', roll: 3, set: true });
+    const chem = Component.exam('chem', 'Chemistry Midterm', 'Grade 11 · Section A', 'Oct 30', 31, 31, 11, { n: 20, opts: 5, labels: 'A B C', lang: 'English', roll: 3, set: true });
+    const bio = Component.exam('bio', 'Biology · Cells Test', 'Grade 9 · Section C', 'Nov 10', 24, 0, 5, { n: 40, opts: 4, labels: 'ক খ গ', lang: 'Bangla', roll: 3, set: true });
+    const codes = (from, count) => Array.from({ length: count }, (_, i) => String(from + i));
+    // chemistry carries 150 sets (to show the set picker), keeping its own seeded sets so scanned sheets grade the same
+    const chemSets = codes(101, 150), r = Component.rng(23);
+    chem.sets = chemSets;
+    chem.keys = Object.fromEntries(chemSets.map(st => [st, chem.keys[st] ? chem.keys[st].slice() : Array.from({ length: 20 }, () => Math.floor(r() * 5))]));
+    // biology has no key yet; physics and chemistry were typed in by hand
+    bio.keys = Object.fromEntries(Component.SETS.map(st => [st, Array(40).fill(-1)]));
+    return { exams: [phy, chem, bio] };
+  }
+  // ── Pythagoras link ────────────────────────────────────────────────────
+  // Pythagoras saves every question paper it generates as one exam (its Exam ID) holding one answer key
+  // per set code. GET <site>/api/omr/keys?examCode=…&token=… returns it as an "omr-keys-v1" bundle:
+  //   { examCode, title, numQuestions, optionsPerQuestion, marksCorrect, marksWrong,
+  //     sets: [{ setCode: '001', answerKey: [2, 0, 3, …] }], className?, students?: [{ roll, name }] }
+  // answerKey[i] is the 0-based correct option of question i+1 on THAT set's paper, so a sheet is graded
+  // with the key of the set code bubbled on it. marksWrong is the deduction per wrong answer.
+  static KEY_SCHEMA = 'omr-keys-v1';
+  static SERVER_KEY = 'omrScanner.server';
+  static OPEN_STACK = 30;   // simulated stack size for an exam whose class list isn't on the website
+  // codes match without leading zeros ("7" = "007"), the rule in Pythagoras' lib/omr/codes.ts; the sheet's
+  // roll and set grids are 3 digits wide, so numeric codes are kept padded to 3
+  static code3(v) {
+    const t = String(v == null ? '' : v).trim();
+    if (!/^\d+$/.test(t)) return t;
+    const c = t.replace(/^0+(?=\d)/, '');
+    return c.length <= 3 ? c.padStart(3, '0') : c;
+  }
+  static normServer(v) {
+    let t = String(v || '').trim().replace(/\/+$/, '');
+    if (!t) return '';
+    if (!/^https?:\/\//i.test(t)) t = (/^(localhost|127\.|10\.|192\.168\.)/.test(t) ? 'http://' : 'https://') + t;
+    return t;
+  }
+  static host(server) { return server.replace(/^https?:\/\//i, ''); }
+  // the Sync QR encodes the whole feed URL, so one paste recovers the website, Exam ID and token
+  static parseSyncLink(text) {
+    let u;
+    try { u = new URL(String(text || '').trim()); } catch (e) { return null; }
+    const code = (u.searchParams.get('examCode') || '').trim(), token = (u.searchParams.get('token') || '').trim();
+    if (!code || !token) return null;
+    return { server: (u.origin + u.pathname.replace(/\/api\/omr\/keys\/?$/, '')).replace(/\/+$/, ''), code, token };
+  }
+  static loadServer() { try { return localStorage.getItem(Component.SERVER_KEY) || ''; } catch (e) { return ''; } }
+  static saveServer(v) { try { localStorage.setItem(Component.SERVER_KEY, v); } catch (e) { /* storage blocked: kept for this session only */ } }
+  static nowLabel() {
+    const d = new Date();
+    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ', ' + `${(d.getHours() % 12) || 12}:${String(d.getMinutes()).padStart(2, '0')} ${d.getHours() >= 12 ? 'PM' : 'AM'}`;
+  }
+  // one GET to the website; every failure becomes a sentence the teacher can act on
+  static async fetchBundle(server, code, token) {
+    const url = server + '/api/omr/keys?examCode=' + encodeURIComponent(code) + '&token=' + encodeURIComponent(token);
+    const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = ctl && setTimeout(() => ctl.abort(), 15000);
+    let res;
+    try { res = await fetch(url, { cache: 'no-store', signal: ctl ? ctl.signal : undefined }); }
+    catch (e) {
+      throw new Error(e && e.name === 'AbortError' ? Component.host(server) + ' took too long to answer. Check the connection and try again.'
+        : 'Couldn’t reach ' + Component.host(server) + '. Check the address, that the site is online, and that it lets this app read answer keys (CORS).');
+    } finally { if (timer) clearTimeout(timer); }
+    let body = null;
+    try { body = await res.json(); } catch (e) { /* not JSON, so not the answer-key feed */ }
+    if (res.status === 401) throw new Error('Wrong token for exam ' + code + '. Copy it again from the Sync QR card.');
+    if (res.status === 404) throw new Error(body && body.error ? 'No exam “' + code + '” on ' + Component.host(server) + '. Exam IDs are case-sensitive.' : Component.host(server) + ' doesn’t have the Pythagoras answer-key feed. Check the address.');
+    if (!res.ok || !body) throw new Error(body && body.error ? 'The website said: ' + body.error : 'The website answered with an error (' + res.status + '). Try again in a moment.');
+    return body;
+  }
+  static blankExam(inst) {
+    return { id: 'x' + Date.now(), title: '', cls: '', date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+      keys: {}, sets: [], roster: [], sheets: [], total: 0, keySrc: {}, rules: { double: 'wrong' },
+      layout: { inst, name: true, n: 30, opts: 4, labels: 'A B C', lang: 'English', roll: 3, set: true } };
+  }
+  // the exam as the website describes it: its sets and keys, class list and marking. Throws instead of
+  // re-grading sheets that were scanned on a sheet this paper doesn't fit.
+  static examFromBundle(ex, b, conn) {
+    if (!b || b.schema !== Component.KEY_SCHEMA) throw new Error('The website sent answer keys in a format this app doesn’t read (' + ((b && b.schema) || 'unknown') + ').');
+    const raw = Array.isArray(b.sets) ? b.sets : [];
+    if (!raw.length) throw new Error('Exam ' + b.examCode + ' has no sets saved on the website.');
+    const n = Math.trunc(+b.numQuestions) || (Array.isArray(raw[0].answerKey) ? raw[0].answerKey.length : 0), opts = Math.trunc(+b.optionsPerQuestion);
+    if (!(n >= 1 && n <= 100) || !(opts >= 2 && opts <= 6)) throw new Error('Exam ' + b.examCode + ' is ' + n + ' questions × ' + opts + ' options — this scanner reads 1–100 questions with 2–6 options.');
+    const L = ex.layout;
+    if (ex.sheets.length) {
+      if (ex.link && ex.link.code !== b.examCode) throw new Error(ex.sheets.length + ' sheets were already graded with exam ' + ex.link.code + '. Import ' + b.examCode + ' as a new exam instead.');
+      if (L.n !== n || L.opts !== opts || L.roll !== 3 || !L.set) throw new Error(ex.sheets.length + ' sheets were already scanned on a ' + L.n + ' × ' + L.opts + ' sheet, but exam ' + b.examCode + ' is ' + n + ' × ' + opts + ' with a 3-digit roll and set code. Import it as a new exam instead.');
+    }
+    const at = Component.nowLabel(), keys = {}, keySrc = {};
+    raw.forEach(st => {
+      const code = Component.code3(st && st.setCode);
+      if (!code) return;
+      const k = Array.isArray(st.answerKey) ? st.answerKey : [];
+      keys[code] = Array.from({ length: n }, (_, i) => Number.isInteger(k[i]) && k[i] >= 0 && k[i] < opts ? k[i] : -1);
+      keySrc[code] = { paper: b.examCode, at, edited: false };
+    });
+    const sets = Object.keys(keys).sort((a, c) => a.localeCompare(c, undefined, { numeric: true }));
+    // the class list rides along with the keys when the paper was made for a class (names only)
+    const roster = [], seen = new Set();
+    (Array.isArray(b.students) ? b.students : []).forEach(s => {
+      const roll = Component.code3(s && s.roll);
+      if (!roll || seen.has(roll)) return;
+      seen.add(roll); roster.push({ roll, name: String((s && s.name) || '').trim() });
+    });
+    roster.sort((a, c) => a.roll.localeCompare(c.roll, undefined, { numeric: true }));
+    let noRoster = false;
+    if (!roster.length) {
+      // no class list on the website: keep this exam's own, or accept any roll read off the sheet
+      if (ex.roster.length && !ex.noRoster) ex.roster.forEach(r => roster.push({ ...r, roll: Component.code3(r.roll) }));
+      else { noRoster = true; for (let i = 1; i <= Component.OPEN_STACK; i++) roster.push({ roll: String(i).padStart(3, '0'), name: '' }); }
+    }
+    const mc = +b.marksCorrect, mw = +b.marksWrong;
+    return { ...ex,
+      title: String(b.title || '').trim() || ex.title || 'Exam ' + b.examCode,
+      cls: String(b.className || '').trim() || ex.cls || (noRoster ? 'No class list on the website' : ''),
+      layout: { ...L, n, opts, roll: 3, set: true }, sets, keys, keySrc, roster, noRoster,
+      total: Math.max(roster.length, ex.sheets.length),
+      marks: { right: mc > 0 ? mc : 1, wrong: Number.isFinite(mw) ? Math.abs(mw) : 0 },
+      link: { server: conn.server, code: b.examCode, token: conn.token, at } };
+  }
+  openLink = (targetId, from) => this.setState({ screen: 'link', linkTarget: targetId || null, linkFrom: from || 'home', linkErr: '', linkForm: { link: '', code: '', token: '', server: '' } });
+  // fetch from the link screen: a pasted sync link, or Exam ID + token against the website in Settings
+  linkGo = async () => {
+    const s = this.state, f = s.linkForm;
+    if (s.linkBusy) return;
+    if (f.link.trim() && !f.server) return this.setState({ linkErr: 'That isn’t a sync link — it should look like https://your-site/api/omr/keys?examCode=…&token=…' });
+    const server = Component.normServer(f.server || s.server), code = f.code.trim(), token = f.token.trim();
+    if (!server) return this.setState({ linkErr: 'Paste a sync link, or set the website address in Settings first.' });
+    if (!code || !token) return this.setState({ linkErr: 'Enter both the Exam ID and the token.' });
+    this.setState({ linkBusy: true, linkErr: '' });
+    try {
+      const b = await Component.fetchBundle(server, code, token);
+      this.adoptBundle(b, { server, token }, s.linkTarget, 'exam');
+    } catch (e) { this.setState({ linkBusy: false, linkErr: e.message }); }
+  };
+  // pull the linked exam again: picks up a corrected key, or undoes edits made here
+  refetch = async (ex) => {
+    if (!ex.link || this.state.linkBusy) return;
+    this.setState({ linkBusy: true });
+    try {
+      const b = await Component.fetchBundle(ex.link.server, ex.link.code, ex.link.token);
+      this.adoptBundle(b, { server: ex.link.server, token: ex.link.token }, ex.id, null);
+    } catch (e) { this.setState({ linkBusy: false }); this.showToast(e.message, 4200); }
+  };
+  adoptBundle = (b, conn, targetId, screen) => {
+    const s = this.state;
+    // importing an Exam ID that's already here updates that exam instead of adding a twin
+    const target = (targetId && s.exams.find(e => e.id === targetId)) || s.exams.find(e => e.link && e.link.code === b.examCode && e.link.server === conn.server);
+    const next = Component.examFromBundle(target || Component.blankExam(s.inst), b, conn);
+    const regraded = next.sheets.filter(x => next.sets.includes(x.set)).length;
+    if (!Component.normServer(s.server)) Component.saveServer(conn.server);
+    this.setState(st => ({
+      exams: target ? st.exams.map(e => e.id === next.id ? next : e) : [next, ...st.exams],
+      examId: next.id, linkBusy: false, linkErr: '', keySel: null,
+      server: Component.normServer(st.server) ? st.server : conn.server,
+      ...(screen ? { screen, listTab: 'review' } : {}),
+    }));
+    const who = next.noRoster ? 'no class list' : next.roster.length + ' students';
+    this.showToast(next.link.code + ' · ' + next.sets.length + ' set key' + (next.sets.length > 1 ? 's' : '') + ' · ' + who + (next.sheets.length ? ' · ' + regraded + ' sheets re-graded' : ''), 3200);
+  };
+  testServer = async () => {
+    const server = Component.normServer(this.state.server);
+    if (!server) return this.setState({ srv: { state: 'bad', text: 'Enter the website address first.' } });
+    this.setState({ srv: { state: 'busy', text: 'Checking ' + Component.host(server) + '…' } });
+    let state = 'bad', text;
+    try {
+      const res = await fetch(server + '/api/omr/keys', { cache: 'no-store' });
+      const body = await res.json().catch(() => null);
+      // the feed refuses a request without an exam — that refusal is how we know it's there
+      if (res.status === 400 && body && body.error) { state = 'ok'; text = 'Connected · answer-key feed found on ' + Component.host(server); }
+      else text = Component.host(server) + ' answered, but it isn’t the Pythagoras answer-key feed (' + res.status + ').';
+    } catch (e) { text = 'Couldn’t reach ' + Component.host(server) + ' — check the address, that the site is online, and that it lets this app read answer keys (CORS).'; }
+    if (Component.normServer(this.state.server) === server) this.setState({ srv: { state, text } });
+  };
+  state = {
+    screen: 'home',
+    ...Component.seedData(),
+    keyMode: 'manual', setPick: false, setPickQ: '', setPickF: 'all',
+    server: Component.loadServer(), srv: { state: 'idle', text: '' },
+    linkForm: { link: '', code: '', token: '', server: '' }, linkBusy: false, linkErr: '', linkTarget: null, linkFrom: 'home',
+    maxTilt: 25, erasePct: 55, inst: Component.INST,
+    docs: Component.seedDocs(), docId: 'd1', pageId: null, docCam: null, camTarget: null, docExport: false,
+    exp: { size: 'A4', quality: 'Standard', nums: true, name: '' }, peTab: 'result', cropIdx: 0, dragI: null,
+    examId: 'phy', sheetIdx: 0, listTab: 'review', filter: 'all', mode: null,
+    phase: 'search', t: 0, progress: 0, pending: null, session: 0, last: null,
+    toast: '', insId: 'phy', edit: null, keySel: null, pendingSet: null, pendingRead: null,
+    sb: { inst: Component.INST, exam: 'Physics · Unit 3 Quiz', n: 30, opts: 4, labels: 'A B C', lang: 'English', roll: 3, set: true, name: true },
+    sbFrom: 'home', sheetFull: false, fullFit: true, fullScan: null,
+  };
+  componentDidMount() {
+    this.iv = setInterval(this.tick, 110);
+    const st = this.props.startScreen;
+    if (st === 'Scanner') this.startScan();
+    else if (st === 'Review') this.setState({ screen: 'review', examId: 'phy', sheetIdx: 0 });
+    else if (st === 'Insights') this.setState({ screen: 'insights' });
+    else if (st === 'Sheet builder') this.setState({ screen: 'sheet' });
+    else if (st === 'Documents') this.setState({ screen: 'docs' });
+    else if (st === 'Document scanner') this.openDocCam('doc');
+  }
+  componentWillUnmount() { clearInterval(this.iv); clearTimeout(this.tt); }
+  // ── document scanner flow ──────────────────────────────────────────────
+  camScene = (side, n) => ({ shot: Component.photo(side, (Date.now() % 100000) + n * 17 + Math.floor(Math.random() * 997)), variant: (n + Math.floor(Math.random() * 4)) % 4 });
+  newCam = (mode) => { const side = mode === 'id' ? 'front' : 'doc'; return { mode, side, pages: [], idFront: null, phase: 'search', t: 0, progress: 0, auto: false, lastMsg: '', ...this.camScene(side, 0) }; };
+  openDocCam = (mode, target) => this.setState({ screen: 'dcam', camTarget: target || null, docCam: this.newCam(mode) });
+  updDoc = (id, fn) => this.setState(s => ({ docs: s.docs.map(d => d.id === id ? fn(d) : d) }));
+  docTick = () => {
+    const c = this.state.docCam; if (!c) return;
+    if (c.phase === 'search') this.setState({ docCam: c.t >= 10 ? { ...c, phase: 'lock', t: 0, progress: 0 } : { ...c, t: c.t + 1 } });
+    else if (c.phase === 'lock') { const p = c.progress + 14; if (p >= 100) { if (c.auto) this.docCapture(); else this.setState({ docCam: { ...c, phase: 'ready', progress: 100 } }); } else this.setState({ docCam: { ...c, progress: p, t: c.t + 1 } }); }
+    else if (c.phase === 'captured') this.setState({ docCam: c.t >= 8 ? { ...c, phase: 'search', t: 0, progress: 0, ...this.camScene(c.side, c.pages.length + (c.idFront ? 1 : 0)) } : { ...c, t: c.t + 1 } });
+  };
+  docCapture = () => {
+    const c = this.state.docCam; if (!c || c.phase === 'captured') return;
+    if (c.phase === 'search' && c.t < 5) return this.showToast('No paper edges found yet — keep it in the frame');
+    const shot = { ...c.shot, crop: c.shot.quad.map(p => p.slice()) };
+    let pages = c.pages, idFront = c.idFront, side = c.side, msg;
+    if (c.mode === 'doc') { pages = [...pages, { id: 'pg' + Date.now(), kind: 'doc', variant: c.variant, filter: 'enhanced', rot: 0, photos: [shot] }]; msg = 'Page ' + pages.length + ' · background removed, straightened'; }
+    else if (side === 'front') { idFront = shot; side = 'back'; msg = 'Front captured — now flip the card'; }
+    else { pages = [...pages, { id: 'pg' + Date.now(), kind: 'idpage', variant: 0, filter: 'enhanced', rot: 0, photos: [idFront, shot] }]; idFront = null; side = 'front'; msg = 'Front & back combined on one page'; }
+    this.setState({ docCam: { ...c, pages, idFront, side, phase: 'captured', t: 0, progress: 100, lastMsg: msg } });
+  };
+  docDone = () => {
+    const s = this.state, c = s.docCam; if (!c) return;
+    if (!c.pages.length) { if (c.idFront) return this.showToast('Capture the back of the card too'); return this.setState({ screen: s.camTarget ? 'doc' : 'docs', docCam: null }); }
+    if (s.camTarget) {
+      this.updDoc(s.camTarget, d => ({ ...d, pages: [...d.pages, ...c.pages] }));
+      this.setState({ screen: 'doc', docId: s.camTarget, docCam: null, camTarget: null });
+      this.showToast('Added ' + c.pages.length + ' page' + (c.pages.length > 1 ? 's' : ''));
+    } else {
+      const d = new Date(), id = 'd' + Date.now();
+      const tm = `${(d.getHours() % 12) || 12}:${String(d.getMinutes()).padStart(2, '0')} ${d.getHours() >= 12 ? 'PM' : 'AM'}`;
+      const title = c.mode === 'id' ? 'ID card — front & back' : 'Scan ' + d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ', ' + tm;
+      this.setState(st => ({ docs: [{ id, title, created: 'Just now', pages: c.pages }, ...st.docs], screen: 'doc', docId: id, docCam: null }));
+    }
+  };
+  // dragging a crop corner in the page editor
+  cropMove = (e) => {
+    const s = this.state; if (s.dragI == null) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    const x = Math.max(0, Math.min(350, (e.clientX - r.left) * 350 / r.width)), y = Math.max(0, Math.min(470, (e.clientY - r.top) * 470 / r.height));
+    const doc = s.docs.find(d => d.id === s.docId);
+    this.updDoc(s.docId, d => ({ ...d, pages: d.pages.map(pg => pg.id !== s.pageId ? pg : { ...pg, photos: pg.photos.map((ph, i) => i !== s.cropIdx ? ph : { ...ph, crop: ph.crop.map((p, k) => k === s.dragI ? [+x.toFixed(1), +y.toFixed(1)] : p) }) }) }));
+    return doc;
+  };
+  // erased-mark threshold applies to sheets read from now on
+  setErase = (pct) => { const v = Math.max(30, Math.min(80, pct)); Component.ERASE_RATIO = v / 100; this.setState({ erasePct: v }); };
+  static setsLabel(list) { return list.length <= 4 ? 'Sets ' + list.join(', ') : list.length + ' sets (' + list[0] + '–' + list[list.length - 1] + ')'; }
+  addSet = (code) => {
+    const ex = this.ex();
+    if (!/^\d{3}$/.test(code) || ex.sets.includes(code)) return;
+    this.upd(ex.id, e => ({ ...e, sets: [...e.sets, code].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })), keys: { ...e.keys, [code]: Array(e.layout.n).fill(-1) } }));
+    this.setState({ keySel: code, setPick: false, setPickQ: '', keyMode: 'manual' });
+    this.showToast('Set ' + code + ' added — enter its key below');
+  };
+  ex = (id) => this.state.exams.find(e => e.id === (id || this.state.examId));
+  mode = () => this.state.mode || ((this.props.scanMode || 'Auto') === 'Manual' ? 'manual' : 'auto');
+  // a sheet is graded only with the key of the set code it bubbled — no key for that set, no score
+  keyOf = (ex, set) => (ex.sets.includes(set) && ex.keys[set]) || null;
+  // marks per answer come from the Pythagoras exam (with its deduction per wrong answer); local exams are +1 / −0
+  marksOf = (ex) => ex.marks || { right: 1, wrong: 0 };
+  score = (ex, sh) => {
+    const k = this.keyOf(ex, sh.set);
+    if (!k) return null;
+    const m = this.marksOf(ex), dblWrong = !ex.rules || ex.rules.double === 'wrong';
+    let right = 0, wrong = 0;
+    // a blank, or a double fill still waiting for review, is neither right nor wrong
+    sh.answers.forEach((a, i) => { if (k[i] < 0) return; if (a.v === k[i]) right++; else if (a.v >= 0 || (a.v === -2 && dblWrong)) wrong++; });
+    return Math.round((right * m.right - wrong * m.wrong) * 100) / 100;
+  };
+  maxOf = (ex) => Math.round(ex.layout.n * this.marksOf(ex).right * 100) / 100;
+  fmt = (v) => v == null ? '—' : v;
+  // questions that need a teacher's decision: double fills, when the exam's rule says "review".
+  // A blank is simply unanswered — it scores 0 and doesn't hold the sheet.
+  issues = (sh, ex) => { const rev = !ex || !ex.rules || ex.rules.double === 'review'; return rev ? sh.answers.filter(a => a.v === -2).length : 0; };
+  doubles = (sh) => sh.answers.filter(a => a.v === -2).length;
+  rollUnclear = (sh) => /\?/.test(sh.roll);
+  // without a class list from the website, any fully-read roll is accepted and named by its number
+  student = (ex, roll) => ex.roster.find(r => r.roll === roll) || (ex.noRoster && /^\d+$/.test(roll || '') && roll.length === (ex.layout.roll || 2) ? { roll, name: '' } : undefined);
+  static who(st) { return st.name || 'Roll ' + st.roll; }
+  left = (ex) => ex.total - ex.sheets.length;
+  unmatched = (ex) => ex.roster.filter(r => !ex.sheets.some(x => x.roll === r.roll));
+  idIssue = (ex, sh) => !ex.layout.roll ? (!ex.sets.includes(sh.set) ? 'set' : null) : !this.student(ex, sh.roll) ? 'roll-missing' : ex.sheets.some(o => o.id !== sh.id && o.roll === sh.roll) ? 'roll-dup' : !ex.sets.includes(sh.set) ? 'set' : null;
+  needsCheck = (ex, sh) => !sh.approved && (this.issues(sh, ex) > 0 || !!this.idIssue(ex, sh));
+  flagText = (ex, sh) => { const id = this.idIssue(ex, sh); return id === 'set' ? 'Check set' : id ? (this.rollUnclear(sh) ? 'Roll double' : 'Check roll') : this.issues(sh, ex) + ' to check'; };
+  nameOf = (ex, sh) => { const st = this.student(ex, sh.roll); return st ? Component.who(st) : 'Unknown student'; };
+  upd = (id, fn) => this.setState(s => ({ exams: s.exams.map(e => e.id === id ? fn(e) : e) }));
+  showToast = (msg, ms) => { clearTimeout(this.tt); this.setState({ toast: msg }); this.tt = setTimeout(() => this.setState({ toast: '' }), ms || 2000); };
+  // the next physical sheet in the stack, filled in on the exam's own printed layout
+  nextPending = (ex) => {
+    const L = ex.layout;
+    const stu = ex.roster.find(r => !ex.sheets.some(x => x.trueRoll === r.roll));
+    if (!stu || !this.left(ex)) return { pending: null, pendingSet: null, pendingRead: null };
+    const set = ex.sets[Math.floor(Math.random() * ex.sets.length)];
+    const pending = Component.gen(this.keyOf(ex, set), Component.rng(Date.now()), L.opts);
+    // occasionally the student bubbles their roll or set code wrong
+    const x = Math.random();
+    let roll = stu.roll, rs = set, rollX = null, setX = null;
+    const alt = (d) => String((+d + 1 + Math.floor(Math.random() * 9)) % 10);
+    if (L.roll && x < 0.07) roll = String(5 + Math.floor(Math.random() * 5)) + stu.roll.slice(1);
+    else if (L.roll && x < 0.11) {   // two bubbles in one roll column → that digit can't be read
+      const ci = Math.floor(Math.random() * L.roll);
+      roll = stu.roll.slice(0, ci) + '?' + stu.roll.slice(ci + 1); rollX = [{ c: ci, d: stu.roll[ci] }, { c: ci, d: alt(stu.roll[ci]) }];
+    } else if (L.set && x < 0.14) rs = set[0] + '?' + set[2];   // a set digit left blank
+    else if (L.set && x < 0.17) {    // two bubbles in one set column
+      const ci = Math.floor(Math.random() * 3);
+      rs = set.slice(0, ci) + '?' + set.slice(ci + 1); setX = [{ c: ci, d: set[ci] }, { c: ci, d: alt(set[ci]) }];
+    }
+    return { pending, pendingSet: set, pendingRead: { stuRoll: stu.roll, name: stu.name, roll, set: rs, rollX, setX }, ...Component.newPose(), steepT: 0 };
+  };
+  // camera geometry. The reader finds the 4 corner squares, maps them to a flat page (perspective correction)
+  // and uses the small square beside the top-left corner to tell which way is up.
+  // ── document scanner geometry ──────────────────────────────────────────
+  // Projective transform taking a W×H rectangle onto 4 corner points (TL, TR, BR, BL) — the same maths
+  // that flattens a photographed page, used here in reverse to draw the page as the camera sees it.
+  static homography(W, H, q) {
+    const src = [[0, 0], [W, 0], [W, H], [0, H]], A = [], b = [];
+    for (let i = 0; i < 4; i++) {
+      const [x, y] = src[i], [u, v] = q[i];
+      A.push([x, y, 1, 0, 0, 0, -u * x, -u * y]); b.push(u);
+      A.push([0, 0, 0, x, y, 1, -v * x, -v * y]); b.push(v);
+    }
+    for (let c = 0; c < 8; c++) {   // Gaussian elimination with partial pivoting
+      let p = c; for (let r = c + 1; r < 8; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
+      [A[c], A[p]] = [A[p], A[c]]; [b[c], b[p]] = [b[p], b[c]];
+      for (let r = c + 1; r < 8; r++) { const f = A[r][c] / A[c][c]; for (let k = c; k < 8; k++) A[r][k] -= f * A[c][k]; b[r] -= f * b[c]; }
+    }
+    const h = Array(8).fill(0);
+    for (let r = 7; r >= 0; r--) { let sum = b[r]; for (let k = r + 1; k < 8; k++) sum -= A[r][k] * h[k]; h[r] = sum / A[r][r]; }
+    const [a, bb, c, d, e, f, g, hh] = h.map(x => +x.toFixed(6));
+    return `matrix3d(${a},${d},0,${g},${bb},${e},0,${hh},0,0,1,0,${c},${f},0,1)`;
+  }
+  // where a page or card lands in the 350×470 camera frame: turned, with perspective keystone
+  static makeQuad(kind, seed) {
+    const r = Component.rng(seed * 7 + 3);
+    const W = 300, H = kind === 'doc' ? 424 : 189;
+    const w = kind === 'doc' ? 222 + r() * 26 : 220 + r() * 34, h = w * H / W;
+    const cx = 175 + (r() - 0.5) * 30, cy = 238 + (r() - 0.5) * 36;
+    const th = (r() - 0.5) * 0.5, k = 0.04 + r() * 0.12, topFar = r() < 0.7;
+    const quad = [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]].map(([x, y]) => {
+      const far = (y < 0) === topFar, xx = x * (far ? 1 - k : 1 + k * 0.25);
+      return [+(cx + xx * Math.cos(th) - y * Math.sin(th) + (r() - 0.5) * 6).toFixed(1), +(cy + xx * Math.sin(th) + y * Math.cos(th) + (r() - 0.5) * 6).toFixed(1)];
+    });
+    return { quad, W, H, tilt: Math.round(k * 160), turn: Math.round(th * 57.3) };
+  }
+  static makeScene(seed) {
+    const r = Component.rng(seed * 13 + 5);
+    return { wood: Math.floor(r() * 3), mug: [215 + r() * 80, -45 + r() * 40, 0], note: [-34 + r() * 30, 370 + r() * 50, -24 + r() * 30], pen: [140 + r() * 60, 395 + r() * 45, -40 + r() * 30] };
+  }
+  static photo(side, seed) {
+    const g = Component.makeQuad(side === 'doc' ? 'doc' : 'card', seed);
+    return { side, ...g, scene: Component.makeScene(seed), crop: g.quad.map(p => p.slice()) };
+  }
+  static page(kind, variant, seed) {
+    return kind === 'doc'
+      ? { id: 'pg' + seed, kind: 'doc', variant, filter: 'enhanced', rot: 0, photos: [Component.photo('doc', seed)] }
+      : { id: 'pg' + seed, kind: 'idpage', variant: 0, filter: 'enhanced', rot: 0, photos: [Component.photo('front', seed), Component.photo('back', seed + 1)] };
+  }
+  static seedDocs() {
+    const P = Component.page;
+    return [
+      { id: 'd1', title: 'Lab notes — Optics', created: 'Today, 4:12 PM', pages: [P('doc', 0, 11), P('doc', 3, 12), P('doc', 1, 13)] },
+      { id: 'd2', title: 'ID card — front & back', created: 'Yesterday, 6:40 PM', pages: [P('id', 0, 21)] },
+      { id: 'd3', title: 'Application form', created: 'Nov 2', pages: [P('doc', 2, 31)] },
+    ];
+  }
+  static skewNote(k) { if (!k) return ''; const b = []; if (k.tilt >= 5) b.push('straightened ' + k.tilt + '°'); if (k.flip) b.push('rotated upright'); else if (Math.abs(k.rot) >= 5) b.push('turned ' + Math.abs(k.rot) + '°'); return b.length ? ' · ' + b.join(', ') : ''; }
+  static MAX_TILT = 25;   // beyond this, bubbles foreshorten too much to read reliably — ask for a flatter angle
+  static tiltOf(p) { return p ? Math.sqrt(p.rx * p.rx + p.ry * p.ry) : 0; }
+  static newPose() {
+    const sgn = () => (Math.random() < 0.5 ? -1 : 1), flip = Math.random() < 0.08;
+    return {
+      pose: { rx: sgn() * (12 + Math.random() * 33), ry: sgn() * (4 + Math.random() * 26), rz: (flip ? 180 : 0) + sgn() * Math.random() * 14, flip },
+      poseRest: { rx: sgn() * Math.random() * 20, ry: sgn() * Math.random() * 12 },   // where the teacher's hand settles
+    };
+  }
+  startScan = (id) => { const ex = this.ex(id || this.state.examId); this.setState({ screen: 'scan', examId: ex.id, phase: 'search', t: 0, progress: 0, session: 0, last: null, ...this.nextPending(ex) }); };
+  capture = () => {
+    const s = this.state, ex = this.ex(), pr = s.pendingRead;
+    if (!pr || !s.pending || !this.left(ex)) return;
+    const P = s.pose || { rx: 0, ry: 0, rz: 0, flip: false };
+    const tilt = Component.tiltOf(P);
+    if (tilt > this.state.maxTilt) return this.showToast('Too steep to read (' + Math.round(tilt) + '°) — hold the phone flatter over the sheet');
+    const skew = { tilt: Math.round(tilt), rot: Math.round(P.flip ? P.rz - 180 : P.rz), flip: !!P.flip };
+    const d = new Date();
+    const sheet = { id: ex.id + '-' + pr.stuRoll, trueRoll: pr.stuRoll, trueSet: s.pendingSet, roll: pr.roll, set: pr.set, answers: s.pending, raw: { answers: s.pending, roll: pr.roll, set: pr.set, rollX: pr.rollX, setX: pr.setX }, skew, time: `${(d.getHours() % 12) || 12}:${String(d.getMinutes()).padStart(2, '0')} ${d.getHours() >= 12 ? 'PM' : 'AM'}`, approved: false, edited: {} };
+    const exNew = { ...ex, sheets: [...ex.sheets, sheet] };
+    this.upd(ex.id, e => ({ ...e, sheets: [...e.sheets, sheet] }));
+    const idI = this.idIssue(exNew, sheet), iss = this.issues(sheet, ex), dbl = this.doubles(sheet);
+    const flag = idI ? (idI === 'set' ? (pr.setX ? 'set double-filled' : 'check set') : (pr.rollX ? 'roll double-filled' : 'check roll')) : iss ? iss + ' to check' : dbl ? dbl + ' double → wrong' : '';
+    this.setState({ phase: 'captured', t: 0, progress: 100, session: s.session + 1, last: { name: this.student(ex, pr.roll) ? this.nameOf(ex, sheet) : 'Roll ' + pr.roll, score: this.fmt(this.score(ex, sheet)) + '/' + this.maxOf(ex), issues: iss + dbl + (idI ? 1 : 0), flagText: flag, skew } });
+  };
+  // marks for the OMR Sheet component; colored once graded
+  scanMarks = (ex, answers, set, roll, readSet, graded, written, extra) => {
+    const G = 'oklch(0.56 0.13 150)', R = 'oklch(0.56 0.13 28)', A = 'oklch(0.62 0.13 70)';
+    const K = this.keyOf(ex, set), dblWrong = ex.rules && ex.rules.double === 'wrong';
+    return {
+      // m: firm marks; f: faint (erased) marks the reader ignored
+      answers: answers.map((a, i) => ({
+        m: a.v >= 0 ? [a.v] : (a.multi || []), f: a.erased != null ? [a.erased] : [],
+        c: !graded ? '#1c1b19' : a.v === -1 ? A : a.v === -2 ? (dblWrong ? R : A) : (!K || K[i] < 0) ? '#1c1b19' : a.v === K[i] ? G : R,
+      })),
+      roll, set: readSet,
+      rollX: (extra && extra.rollX) || null, setX: (extra && extra.setX) || null,
+      rollC: !graded ? '#1c1b19' : this.student(ex, roll) ? G : A,
+      setC: !graded ? '#1c1b19' : ex.sets.includes(readSet) ? G : A,
+      written,
+    };
+  };
+  layoutProps = (ex) => { const L = ex.layout; return { inst: L.inst, exam: ex.title, n: L.n, opts: L.opts, labels: L.labels, lang: L.lang, roll: L.roll, set: L.set, name: L.name }; };
+  openEdit = (kind, sh) => {
+    const ex = this.ex();
+    const val = kind === 'roll' ? (this.idIssue(ex, sh) === 'roll-missing' ? '' : sh.roll) : (ex.sets.includes(sh.set) ? sh.set : '');
+    this.setState({ edit: { kind, val, sheetId: sh.id } });
+  };
+  saveEdit = () => {
+    const s = this.state, ex = this.ex(), e = s.edit;
+    const sh = e && ex.sheets.find(x => x.id === e.sheetId);
+    if (!sh) return this.setState({ edit: null });
+    if (e.kind === 'roll') {
+      const stu = this.student(ex, e.val);
+      if (!stu) return this.showToast(e.val.length < (ex.layout.roll || 2) ? 'Enter every digit of the roll.' : 'Roll ' + e.val + ' isn’t on the class list.');
+      if (e.val === sh.roll) return this.setState({ edit: null });
+      this.upd(ex.id, x => ({ ...x, sheets: x.sheets.map(y => y.id === sh.id ? { ...y, roll: e.val, edited: { ...y.edited, roll: sh.edited.roll || sh.roll } } : y) }));
+      this.setState({ edit: null });
+      this.showToast('Roll ' + sh.roll + ' → ' + e.val + ' · sheet now belongs to ' + Component.who(stu));
+    } else {
+      if (!ex.sets.includes(e.val)) return this.showToast('Pick one of the exam’s set codes.');
+      if (e.val === sh.set) return this.setState({ edit: null });
+      this.upd(ex.id, x => ({ ...x, sheets: x.sheets.map(y => y.id === sh.id ? { ...y, set: e.val, edited: { ...y.edited, set: sh.edited.set || sh.set } } : y) }));
+      this.setState({ edit: null });
+      this.showToast('Set ' + sh.set + ' → ' + e.val + ' · re-graded ' + this.score(ex, { ...sh, set: e.val }) + '/' + this.maxOf(ex));
+    }
+  };
+  editVals(ex) {
+    const s = this.state, e = s.edit;
+    const sh = e && ex.sheets.find(x => x.id === e.sheetId);
+    if (!sh) return { isEdit: false, ed: {} };
+    const G = 'oklch(0.5 0.12 150)', R = 'oklch(0.52 0.15 28)', A = 'oklch(0.5 0.12 70)';
+    const setVal = (v) => this.setState(st => ({ edit: { ...st.edit, val: v } }));
+    if (e.kind === 'roll') {
+      const v = e.val, stu = this.student(ex, v), RL = ex.layout.roll || 2;
+      const dup = stu && ex.sheets.find(o => o.id !== sh.id && o.roll === v);
+      const match = v.length < RL ? 'Enter ' + RL + ' digits' : !stu ? 'Not on class list' : dup ? Component.who(stu) + ' · already has a sheet' : Component.who(stu);
+      const matchFg = v.length < RL ? '#6f6b64' : !stu ? R : dup ? A : G;
+      const digit = (d) => ({ label: d, bg: '#fffefb', tap: () => setVal(v.length >= RL ? d : v + d) });
+      const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9'].map(digit);
+      keys.push({ label: 'C', bg: '#ebe8e1', tap: () => setVal('') }, digit('0'), { label: '⌫', bg: '#ebe8e1', tap: () => setVal(v.slice(0, -1)) });
+      // a double-filled roll column gives exactly two candidate rolls — list those first
+      const rx = (sh.raw && sh.raw.rollX && this.rollUnclear(sh)) ? sh.raw.rollX : [];
+      const cand = rx.map(x => sh.roll.slice(0, x.c) + x.d + sh.roll.slice(x.c + 1));
+      const pool = [...cand.map(c => this.student(ex, c)).filter(Boolean), ...this.unmatched(ex).filter(r => !cand.includes(r.roll))];
+      const sugg = pool.map(r => { const on = v === r.roll, likely = cand.includes(r.roll); return { roll: r.roll, name: (r.name ? r.name.split(' ')[0] : '—') + (likely ? ' · bubbled' : ''), bg: on ? '#1c1b19' : likely ? 'oklch(0.97 0.035 75)' : '#fffefb', fg: on ? '#f6f4ef' : '#1c1b19', border: on ? '#1c1b19' : likely ? 'oklch(0.8 0.09 75)' : '#e6e2da', pick: () => setVal(r.roll) }; });
+      return { isEdit: true, ed: {
+        isRoll: true, isSet: false, title: 'Correct roll number',
+        sub: rx.length ? 'Two bubbles filled in roll column ' + (rx[0].c + 1) + ' — could be ' + cand.join(' or ') + '. Check the name written on the sheet.'
+          : 'Scanner read “' + sh.roll + '”' + (sh.edited.roll ? ' · originally ' + sh.edited.roll : '') + '. Check the name written on the sheet.',
+        display: (v + '_'.repeat(RL)).slice(0, RL), digitFg: v ? '#1c1b19' : '#b9b4aa', match, matchFg, keys, sugg, hasSugg: sugg.length > 0,
+        saveBg: stu ? '#1c1b19' : '#cfcac0', saveLabel: stu ? 'Assign to ' + Component.who(stu) : 'Save roll', save: this.saveEdit,
+      } };
+    }
+    // with hundreds of sets, rank them by the score this sheet would get — the right set usually stands out
+    const N = this.maxOf(ex);
+    // narrow by the digits the scanner could read (e.g. "1?3" → 1_3), then rank by score
+    const read = (sh.raw && sh.raw.set) || sh.set;
+    const pat = /^[\d?]{3}$/.test(read) && read.includes('?') ? new RegExp('^' + read.replace(/\?/g, '\\d') + '$') : null;
+    // a double-filled set column narrows it to the two bubbled digits; a blank digit to that pattern
+    const sx = sh.raw && sh.raw.setX && sh.set === sh.raw.set ? sh.raw.setX : null;
+    const xc = sx ? sx.map(x => read.slice(0, x.c) + x.d + read.slice(x.c + 1)).filter(c => ex.sets.includes(c)) : [];
+    const pool = xc.length ? xc : pat ? ex.sets.filter(c => pat.test(c)) : [];
+    const best = (pool.length ? pool : ex.sets).map(code => ({ code, sc: this.score(ex, { ...sh, set: code }) })).sort((a, b) => b.sc - a.sc).slice(0, 4);
+    const sets = best.map(({ code, sc }) => { const on = e.val === code; return { code, scoreTxt: sc + '/' + N, bg: on ? '#1c1b19' : '#fffefb', fg: on ? '#f6f4ef' : '#1c1b19', border: on ? '#1c1b19' : '#e6e2da', pick: () => setVal(code) }; });
+    const v = e.val, ok = ex.sets.includes(v);
+    return { isEdit: true, ed: {
+      isRoll: false, isSet: true, title: 'Correct set code',
+      sub: 'Scanner read “' + sh.set + '”' + (sh.edited.set ? ' · originally ' + sh.edited.set : '') + '. Check the set written on the question paper.',
+      code: v, setCode: (ev) => setVal(ev.target.value.replace(/\D/g, '').slice(0, 3)),
+      codeMsg: ok ? 'would score ' + this.score(ex, { ...sh, set: v }) + '/' + N : v.length < 3 ? 'type 3 digits or pick a match' : 'not in this exam’s ' + ex.sets.length + ' sets',
+      codeFg: ok ? G : v.length < 3 ? '#6f6b64' : R,
+      setsHeading: xc.length ? 'Double-filled column ' + (sx[0].c + 1) + ' · bubbled ' + xc.join(' or ') : pool.length ? 'Matches “' + read + '” · ' + pool.length + ' sets, best score first' : ex.sets.length > 4 ? 'Best matches · out of ' + ex.sets.length + ' sets' : 'Sets in this exam',
+      sets, saveBg: ok ? '#1c1b19' : '#cfcac0', saveLabel: ok ? 'Re-grade as set ' + v : 'Save set code', save: this.saveEdit,
+      keys: [], sugg: [], hasSugg: false,
+    } };
+  }
+  tick = () => {
+    const s = this.state;
+    if (s.screen === 'dcam') return this.docTick();
+    if (s.screen !== 'scan') return;
+    const ex = this.ex();
+    if (!this.left(ex) && s.phase !== 'captured') { if (s.phase !== 'done') this.setState({ phase: 'done' }); return; }
+    // the teacher's hand drifts toward a resting angle; the reader can only lock on once tilt is within MAX_TILT
+    const ease = (k) => { const p = s.pose, r = s.poseRest; return p && r ? { ...p, rx: p.rx + (r.rx - p.rx) * k, ry: p.ry + (r.ry - p.ry) * k } : p; };
+    if (s.phase === 'search') {
+      if (s.t >= 9) this.setState(s.pending ? { phase: 'align', t: 0, progress: 0, steepT: 0, pose: ease(0.02) } : { t: 0, ...this.nextPending(ex) });
+      else this.setState({ t: s.t + 1, pose: ease(0.02) });
+    } else if (s.phase === 'align') {
+      const pose = ease(0.1), steep = Component.tiltOf(pose) > s.maxTilt;
+      if (steep) {
+        // held too steep for ~3 s → give up on this attempt
+        if ((s.steepT || 0) > 26) this.setState({ phase: 'reject', rejectWhy: 'steep', t: 0, progress: 0, ...Component.newPose() });
+        else this.setState({ pose, steepT: (s.steepT || 0) + 1, t: s.t + 1 });
+        return;
+      }
+      const p = Math.min(100, s.progress + 11);
+      if (p >= 100) { if (Math.random() < 0.12) this.setState({ phase: 'reject', rejectWhy: 'corner', t: 0, progress: 0, pose }); else if (this.mode() === 'auto') { this.setState({ pose }); this.capture(); } else this.setState({ phase: 'ready', progress: 100, pose }); }
+      else this.setState({ progress: p, t: s.t + 1, pose });
+    } else if (s.phase === 'captured') {
+      if (s.t >= 11) this.setState({ phase: 'search', t: 0, progress: 0, ...this.nextPending(ex) });
+      else this.setState({ t: s.t + 1 });
+    } else if (s.phase === 'reject') {
+      if (s.t >= 16) this.setState({ phase: 'search', t: 0, steepT: 0 }); else this.setState({ t: s.t + 1 });
+    } else if (s.phase === 'ready') this.setState({ t: s.t + 1 });
+  };
+  sheetVals() {
+    const s = this.state, sb = s.sb;
+    const segItem = (label, on, pick) => ({ label, bg: on ? '#fffefb' : 'transparent', sh: on ? '0 1px 3px rgba(0,0,0,.08)' : 'none', pick });
+    const ex = this.ex();
+    // questions, options, roll and set grids decide where the scanner looks — fixed once sheets are scanned,
+    // and for a Pythagoras exam they have to match the question paper the keys came from
+    const linked = s.sbFrom === 'exam' && !!ex.link;
+    const locked = s.sbFrom === 'exam' && (ex.sheets.length > 0 || linked);
+    const setL = (patch) => locked ? this.showToast(linked ? 'Layout comes from Pythagoras exam ' + ex.link.code : 'Layout locked · ' + ex.sheets.length + ' sheets were already scanned on it') : this.setSb(patch);
+    const tg = (on, key, lock) => ({ bg: on ? '#1c1b19' : '#ddd8ce', tf: on ? 'translateX(20px)' : 'none', flip: () => (lock ? setL : this.setSb)({ [key]: !on }) });
+    const clampN = (v) => Math.max(5, Math.min(100, v));
+    const minRoll = s.sbFrom === 'exam' ? String(ex.roster.length).length : 0;
+    let full;
+    const fs = s.fullScan && ex.sheets.find(x => x.id === s.fullScan);
+    if (fs) {
+      const stu = this.student(ex, fs.trueRoll);
+      full = { ...this.layoutProps(ex), title: 'Scanned ' + fs.time + Component.skewNote(fs.skew), scan: this.scanMarks(ex, fs.raw.answers, fs.set, fs.raw.roll, fs.raw.set, true, { name: stu ? stu.name : '', cls: ex.cls, roll: fs.trueRoll, set: ex.layout.set ? fs.trueSet : '' }, fs.raw) };
+    } else full = { ...sb, title: sb.n + ' Q × ' + sb.opts, scan: null };
+    return {
+      isSheet: s.screen === 'sheet', sb, sheetFull: s.sheetFull, full,
+      sbSummary: sb.n + ' Q × ' + sb.opts,
+      sbLocked: locked, sbLockText: linked ? 'Questions, options, roll and set code come from Pythagoras exam ' + ex.link.code + ' — they match its question paper and answer keys. Text and labels can still change.'
+        : 'Questions, options, roll and set code are locked — ' + ex.sheets.length + ' sheets were already scanned on this layout. Text and labels can still change.',
+      setInst: (e) => this.setSb({ inst: e.target.value }), setExamName: (e) => this.setSb({ exam: e.target.value }),
+      qDec: () => setL({ n: clampN(sb.n - 5) }), qInc: () => setL({ n: clampN(sb.n + 5) }),
+      qChips: [20, 30, 50, 100].map(v => ({ label: v, bg: sb.n === v ? '#1c1b19' : '#fffefb', fg: sb.n === v ? '#f6f4ef' : '#1c1b19', border: sb.n === v ? '#1c1b19' : '#e6e2da', pick: () => setL({ n: v }) })),
+      optSeg: [2, 3, 4, 5, 6].map(v => segItem(String(v), sb.opts === v, () => setL({ opts: v }))),
+      lblSeg: ['A B C', 'ক খ গ', '1 2 3'].map(v => segItem(v, sb.labels === v, () => this.setSb({ labels: v }))),
+      langSeg: [['English', 'English'], ['Bangla', 'বাংলা']].map(([v, l]) => segItem(l, sb.lang === v, () => this.setSb({ lang: v, labels: v === 'Bangla' && sb.labels === 'A B C' ? 'ক খ গ' : v === 'English' && sb.labels === 'ক খ গ' ? 'A B C' : sb.labels }))),
+      rollDec: () => sb.roll - 1 < minRoll && sb.roll - 1 > 0 ? this.showToast('Class has ' + ex.roster.length + ' students — roll needs at least ' + minRoll + ' digits') : setL({ roll: Math.max(0, sb.roll - 1) }), rollInc: () => setL({ roll: Math.min(8, sb.roll + 1) }),
+      rollText: sb.roll ? sb.roll + '-digit bubble grid' : 'Off — identify by name only',
+      tSet: tg(sb.set, 'set', true), tName: tg(sb.name, 'name'),
+      openFull: () => this.setState({ sheetFull: true, fullFit: true, fullScan: null }), closeFull: () => this.setState({ sheetFull: false, fullScan: null }),
+      toggleFit: () => this.setState({ fullFit: !s.fullFit }), fitLabel: s.fullFit ? '100%' : 'Fit', fullZoom: s.fullFit ? 0.4215 : 1,
+      sheetBack: () => this.setState({ screen: s.sbFrom }),
+      goSheet: () => this.setState({ screen: 'sheet', sbFrom: 'exam', sb: this.layoutProps(this.ex()) }),
+      printLabel: s.sbFrom === 'exam' ? 'Print ' + this.ex().total + ' copies' : 'Print sheets',
+      printSheets: () => this.showToast('Sent to printer · ' + (s.sbFrom === 'exam' ? this.ex().total : 30) + ' copies of “' + sb.exam + '”'),
+      savePdf: () => this.showToast('Saved ' + sb.exam.replace(/[^\w]+/g, '_') + '_sheet.pdf'),
+    };
+  }
+  docVals() {
+    const s = this.state, D = s.docs;
+    const doc = D.find(d => d.id === s.docId) || D[0] || { id: null, title: '', created: '', pages: [] };
+    const rotTf = (rot) => 'rotate(' + rot + 'deg)' + (rot % 180 ? ' scale(.707)' : '');
+    const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+    // documents tab
+    const docsList = D.map(d => { const f = d.pages[0]; return { title: d.title, sub: plural(d.pages.length, 'page') + ' · ' + d.created, kind: f.kind, variant: f.variant, filter: f.filter, isId: f.kind === 'idpage', open: () => this.setState({ screen: 'doc', docId: d.id }) }; });
+    // camera
+    let dc = {};
+    const c = s.docCam;
+    if (c) {
+      const wob = c.phase === 'search' ? [Math.sin(c.t * 0.8) * 7, Math.cos(c.t * 0.65) * 5] : [0, 0];
+      const q = c.shot.quad.map(([x, y]) => [x + wob[0], y + wob[1]]);
+      const found = c.phase !== 'search' || c.t > 4;
+      const col = c.phase === 'captured' ? '#4ade80' : c.phase === 'search' ? 'rgba(255,255,255,.7)' : '#f97316';
+      const last = c.pages[c.pages.length - 1];
+      dc = {
+        tf: Component.homography(c.shot.W, c.shot.H, q), pw: c.shot.W, ph: c.shot.H, side: c.shot.side, variant: c.variant, scene: c.shot.scene,
+        pts: q.map(p => p.join(',')).join(' '), fill: c.phase === 'search' ? 'none' : c.phase === 'captured' ? 'rgba(74,222,128,.18)' : 'rgba(249,115,22,.14)', stroke: found ? col : 'transparent', dash: c.phase === 'search' ? '6 6' : '0',
+        dots: (c.phase === 'search' ? [] : q).map(([x, y]) => ({ x: (x - 7) + 'px', y: (y - 7) + 'px', c: col })),
+        flash: c.phase === 'captured' && c.t < 2 ? 0.6 : 0,
+        title: c.mode === 'doc' ? 'Document · page ' + (c.pages.length + (c.phase === 'captured' ? 0 : 1)) : 'ID card · ' + (c.side === 'front' ? 'front' : 'back'),
+        count: c.mode === 'id' ? plural(c.pages.length, 'card') + ' scanned' : plural(c.pages.length, 'page') + ' scanned',
+        msg: c.phase === 'captured' ? c.lastMsg : c.phase === 'lock' ? 'Edges found — hold steady' : c.phase === 'ready' ? 'Edges locked — tap the shutter'
+          : c.mode === 'id' ? (c.side === 'front' ? 'Show the front of the card' : 'Flip the card — show the back') : (found ? 'Finding the paper’s edges…' : 'Point at a page'),
+        msgDot: col, autoLabel: c.auto ? 'Auto' : 'Manual', autoBg: c.auto ? '#f6f4ef' : 'rgba(255,255,255,.12)', autoFg: c.auto ? '#1c1b19' : '#f6f4ef',
+        toggleAuto: () => this.setState({ docCam: { ...c, auto: !c.auto } }),
+        mDocBg: c.mode === 'doc' ? '#f6f4ef' : 'transparent', mDocFg: c.mode === 'doc' ? '#1c1b19' : '#f6f4ef',
+        mIdBg: c.mode === 'id' ? '#f6f4ef' : 'transparent', mIdFg: c.mode === 'id' ? '#1c1b19' : '#f6f4ef',
+        toDoc: () => c.mode !== 'doc' && this.setState({ docCam: { ...this.newCam('doc'), pages: c.pages } }),
+        toId: () => c.mode !== 'id' && this.setState({ docCam: { ...this.newCam('id'), pages: c.pages } }),
+        hasLast: !!last, lastKind: last ? last.kind : 'doc', lastVariant: last ? last.variant : 0, lastN: c.pages.length,
+        shutterBg: c.phase === 'lock' || c.phase === 'ready' ? '#f97316' : 'rgba(246,244,239,.35)',
+        shutter: () => this.docCapture(), done: () => this.docDone(), doneLabel: c.pages.length ? 'Done · ' + c.pages.length : 'Done',
+        close: () => { this.setState({ screen: s.camTarget ? 'doc' : 'docs', docCam: null, camTarget: null }); if (c.pages.length) this.showToast('Scan discarded'); },
+      };
+    }
+    // document editor — page order is the PDF order
+    const move = (i, d) => this.updDoc(doc.id, x => { const p = x.pages.slice(), j = i + d; if (j < 0 || j >= p.length) return x; [p[i], p[j]] = [p[j], p[i]]; return { ...x, pages: p }; });
+    const n = doc.pages.length;
+    const de = {
+      title: doc.title, setTitle: (e) => { const v = e.target.value; this.updDoc(doc.id, x => ({ ...x, title: v })); },
+      sub: plural(n, 'page') + ' · ' + doc.created,
+      pages: doc.pages.map((pg, i) => ({ n: i + 1, kind: pg.kind, variant: pg.variant, filter: pg.filter, tf: rotTf(pg.rot), isId: pg.kind === 'idpage', label: pg.kind === 'idpage' ? 'ID · front & back' : 'Page',
+        open: () => this.setState({ screen: 'page', pageId: pg.id, peTab: 'result', cropIdx: 0 }),
+        left: () => move(i, -1), right: () => move(i, 1), lOp: i ? 1 : 0.25, rOp: i < n - 1 ? 1 : 0.25 })),
+      add: () => this.openDocCam('doc', doc.id), addId: () => this.openDocCam('id', doc.id),
+      reverse: () => { this.updDoc(doc.id, x => ({ ...x, pages: x.pages.slice().reverse() })); this.showToast('Page order reversed'); },
+      exportOpen: () => this.setState({ docExport: true, exp: { ...s.exp, name: doc.title } }),
+      del: () => { this.setState(st => ({ docs: st.docs.filter(x => x.id !== doc.id), screen: 'docs', docId: (st.docs.find(x => x.id !== doc.id) || {}).id })); this.showToast('“' + doc.title + '” deleted'); },
+    };
+    // page editor
+    let pe = {};
+    const pi = doc.pages.findIndex(p => p.id === s.pageId), pg = doc.pages[pi];
+    if (pg) {
+      const ci = Math.min(s.cropIdx, pg.photos.length - 1), ph = pg.photos[ci];
+      const setPg = (fn) => this.updDoc(doc.id, x => ({ ...x, pages: x.pages.map(p => p.id === pg.id ? fn(p) : p) }));
+      const setCrop = (crop) => setPg(p => ({ ...p, photos: p.photos.map((h, k) => k === ci ? { ...h, crop } : h) }));
+      const poly = ph.crop.map(p => p.join(',')).join(' ');
+      const off = ph.crop.some((p, k) => Math.hypot(p[0] - ph.quad[k][0], p[1] - ph.quad[k][1]) > 4);
+      pe = {
+        docTitle: doc.title.length > 18 ? doc.title.slice(0, 17) + '…' : doc.title, pos: 'Page ' + (pi + 1) + ' of ' + n,
+        prev: () => pi > 0 && this.setState({ pageId: doc.pages[pi - 1].id, cropIdx: 0 }), next: () => pi < n - 1 && this.setState({ pageId: doc.pages[pi + 1].id, cropIdx: 0 }),
+        kind: pg.kind, variant: pg.variant, filter: pg.filter, tf: rotTf(pg.rot),
+        isResult: s.peTab !== 'crop', isCrop: s.peTab === 'crop',
+        rBg: s.peTab !== 'crop' ? '#fffefb' : 'transparent', rSh: s.peTab !== 'crop' ? '0 1px 3px rgba(0,0,0,.08)' : 'none',
+        cBg: s.peTab === 'crop' ? '#fffefb' : 'transparent', cSh: s.peTab === 'crop' ? '0 1px 3px rgba(0,0,0,.08)' : 'none',
+        toResult: () => this.setState({ peTab: 'result' }), toCrop: () => this.setState({ peTab: 'crop' }),
+        note: pg.kind === 'idpage' ? 'Front and back cropped from 2 photos and placed on one page' : 'Background removed · straightened from ' + ph.tilt + '° tilt' + (Math.abs(ph.turn) >= 3 ? ', turned ' + Math.abs(ph.turn) + '°' : '') + (off ? ' · custom corners' : ''),
+        filters: [['original', 'Original'], ['enhanced', 'Enhanced'], ['gray', 'Grayscale'], ['bw', 'B & W']].map(([id, label]) => ({ id, label, kind: pg.kind, variant: pg.variant, border: pg.filter === id ? '#1c1b19' : 'transparent', fw: pg.filter === id ? '600' : '500', pick: () => setPg(p => ({ ...p, filter: id })) })),
+        rotate: () => setPg(p => ({ ...p, rot: (p.rot + 90) % 360 })),
+        del: () => { if (n === 1) return de.del(); this.updDoc(doc.id, x => ({ ...x, pages: x.pages.filter(p => p.id !== pg.id) })); this.setState({ screen: 'doc' }); this.showToast('Page ' + (pi + 1) + ' deleted'); },
+        done: () => this.setState({ screen: 'doc' }),
+        hasSides: pg.photos.length > 1,
+        fBg: ci === 0 ? '#fffefb' : 'transparent', fSh: ci === 0 ? '0 1px 3px rgba(0,0,0,.08)' : 'none', bBg: ci === 1 ? '#fffefb' : 'transparent', bSh: ci === 1 ? '0 1px 3px rgba(0,0,0,.08)' : 'none',
+        toFront: () => this.setState({ cropIdx: 0 }), toBack: () => this.setState({ cropIdx: 1 }),
+        photoTf: Component.homography(ph.W, ph.H, ph.quad), pw: ph.W, ph: ph.H, side: ph.side, scene: ph.scene,
+        pts: poly, mask: 'M0 0H350V470H0Z M' + ph.crop.map(p => p.join(' ')).join(' L') + 'Z',
+        handles: ph.crop.map(([x, y], k) => ({ x: x + 'px', y: y + 'px', bg: s.dragI === k ? '#f97316' : 'rgba(249,115,22,.25)', down: (e) => { e.preventDefault(); this.setState({ dragI: k }); } })),
+        move: (e) => this.cropMove(e), up: () => s.dragI != null && this.setState({ dragI: null }),
+        auto: () => { setCrop(ph.quad.map(p => p.slice())); this.showToast('Edges re-detected'); },
+        whole: () => setCrop([[6, 6], [344, 6], [344, 464], [6, 464]]),
+      };
+    }
+    // export sheet
+    const E = s.exp, perKB = { Small: 110, Standard: 260, High: 620 }[E.quality] || 260;
+    const kb = n * perKB, sizeTxt = kb > 1000 ? (kb / 1024).toFixed(1) + ' MB' : kb + ' KB';
+    const seg = (cur, v) => ({ bg: cur === v ? '#fffefb' : 'transparent', sh: cur === v ? '0 1px 3px rgba(0,0,0,.08)' : 'none' });
+    const ex = {
+      name: E.name, setName: (e) => { const v = e.target.value; this.setState(st => ({ exp: { ...st.exp, name: v } })); },
+      sizes: ['A4', 'Letter', 'Fit to scan'].map(v => ({ label: v, ...seg(E.size, v), pick: () => this.setState(st => ({ exp: { ...st.exp, size: v } })) })),
+      quals: ['Small', 'Standard', 'High'].map(v => ({ label: v, ...seg(E.quality, v), pick: () => this.setState(st => ({ exp: { ...st.exp, quality: v } })) })),
+      numsBg: E.nums ? '#1c1b19' : '#ddd8ce', numsTf: E.nums ? 'translateX(20px)' : 'none', toggleNums: () => this.setState(st => ({ exp: { ...st.exp, nums: !st.exp.nums } })),
+      order: doc.pages.map((pg, i) => ({ n: i + 1, kind: pg.kind, variant: pg.variant, filter: pg.filter, tf: rotTf(pg.rot), num: E.nums ? String(i + 1) : '' })),
+      summary: plural(n, 'page') + ' · ' + E.size + ' · about ' + sizeTxt,
+      go: () => { const fn = (E.name || doc.title).trim().replace(/[\\/:*?"<>|]+/g, '-') + '.pdf'; this.setState({ docExport: false }); this.showToast('Saved ' + fn + ' · ' + plural(n, 'page') + ' · ' + sizeTxt, 3000); },
+      close: () => this.setState({ docExport: false }),
+    };
+    return {
+      isDocs: s.screen === 'docs', isDcam: s.screen === 'dcam' && !!c, isDocEd: s.screen === 'doc', isPage: s.screen === 'page' && !!pg, docExport: s.docExport,
+      docsList, docsCount: D.length, docsEmpty: !D.length, scanDoc: () => this.openDocCam('doc'), scanId: () => this.openDocCam('id'),
+      dc, de, pe, xp: ex, goDocs: () => this.setState({ screen: 'docs' }),
+    };
+  }
+  setSb = (patch) => this.setState(s => {
+    const sb = { ...s.sb, ...patch };
+    if (s.sbFrom !== 'exam') return { sb };
+    return { sb, exams: s.exams.map(e => e.id === s.examId ? this.applyLayout(e, sb) : e) };
+  });
+  // write the builder's layout back to the exam so the scanner, key and review use it
+  applyLayout = (e, sb) => {
+    const L = { inst: sb.inst, n: sb.n, opts: sb.opts, labels: sb.labels, lang: sb.lang, roll: sb.roll, set: sb.set, name: sb.name };
+    const O = e.layout;
+    const sets = L.set === O.set ? e.sets : Component.setsFor(L), first = e.keys[e.sets[0]];
+    const keys = Object.fromEntries(sets.map(st => [st, Component.fitKey(e.keys[st] || (sets.length === 1 ? first : null), L.n, L.opts)]));
+    const roster = L.roll !== O.roll ? e.roster.map((r, i) => ({ ...r, roll: Component.rollOf(i, L) })) : e.roster;
+    const keySrc = (L.n !== O.n || L.opts !== O.opts || L.set !== O.set) ? {} : e.keySrc; // a fetched key no longer matches a resized sheet
+    return { ...e, title: sb.exam, layout: L, keys, sets, roster, keySrc };
+  };
+  renderVals() {
+    const s = this.state, G = 'oklch(0.56 0.13 150)', R = 'oklch(0.56 0.13 28)', A = 'oklch(0.56 0.12 70)';
+    const ex = this.ex(), LY = ex.layout, N = LY.n;
+    const L = Component.labelsFor(LY).slice(0, LY.opts);
+    const bSz = LY.opts >= 6 ? '32px' : '36px', kSz = LY.opts >= 6 ? '34px' : '38px';
+    const pctOf = (e) => e.sheets.map(sh => this.score(e, sh)).filter(v => v != null).map(v => v / this.maxOf(e) * 100);
+    const avgOf = (e) => { const p = pctOf(e); return p.length ? Math.round(p.reduce((a, b) => a + b, 0) / p.length) + '%' : '—'; };
+    const reviewCount = ex.sheets.filter(sh => this.needsCheck(ex, sh)).length;
+    const status = (e) => e.sheets.length === 0 ? ['Not started', '#ebe8e1', '#6f6b64'] : this.left(e) === 0 ? ['Complete', 'oklch(0.95 0.04 150)', 'oklch(0.45 0.11 150)'] : ['Grading', 'oklch(0.95 0.045 75)', 'oklch(0.5 0.12 70)'];
+    // opening an exam lands on its review queue when anything needs the teacher
+    const reviewOf = (e) => e.sheets.filter(x => this.needsCheck(e, x)).length;
+    const keyGapsOf = (e) => e.sets.filter(st => e.keys[st].some(k => k < 0)).length;
+    const keyNoneOf = (e) => !e.sets.some(st => e.keys[st].some(k => k >= 0));
+    const openExam = (e, tab) => this.setState({ screen: 'exam', examId: e.id, listTab: tab || (reviewOf(e) ? 'review' : 'scanned') });
+    const examCards = s.exams.map(e => { const st = status(e), rv = reviewOf(e), kn = keyNoneOf(e), kg = keyGapsOf(e);
+      return { title: e.title, cls: e.cls, date: e.date, n: e.layout.n, scanned: e.sheets.length, total: e.total, avg: avgOf(e), status: st[0], chipBg: st[1], chipFg: st[2],
+        pct: Math.round(e.sheets.length / e.total * 100) + '%', barC: this.left(e) ? '#f97316' : 'oklch(0.62 0.13 150)',
+        hasNote: kn || kg > 0 || rv > 0, note: kn ? 'No answer key' : kg ? 'Key incomplete' : rv + ' to review',
+        open: () => openExam(e) }; });
+    // home: what needs the teacher right now
+    const attention = [];
+    s.exams.forEach(e => {
+      if (keyNoneOf(e)) attention.push({ n: '!', title: e.title + ' has no answer key', sub: 'Link its Pythagoras exam or enter it before scanning', go: () => this.setState({ screen: 'key', examId: e.id, keyMode: 'db' }) });
+      const rv = reviewOf(e);
+      if (rv) attention.push({ n: rv, title: rv + ' sheet' + (rv > 1 ? 's' : '') + ' to review', sub: e.title + ' · unclear marks, rolls or set codes', go: () => openExam(e, 'review') });
+    });
+    const home = { attention, hasAttention: attention.length > 0 };
+    const contEx = s.exams.find(e => this.left(e) && e.sheets.length) || s.exams.find(e => this.left(e));
+    const cont = contEx ? { title: contEx.title, cls: contEx.cls, scanned: contEx.sheets.length, total: contEx.total, pctStr: Math.round(contEx.sheets.length / contEx.total * 100) + '%' } : {};
+    const unm = this.unmatched(ex);
+    const exam = { title: ex.title, cls: ex.cls, date: ex.date, n: N, layoutText: N + ' questions, ' + L[0] + '–' + L[L.length - 1] + (LY.set ? ' · ' + ex.sets.length + ' sets' : ''), avg: avgOf(ex), scanned: ex.sheets.length, total: ex.total, review: reviewCount, remainingCount: unm.length, reviewBg: reviewCount ? 'oklch(0.97 0.03 75)' : '#fffefb', reviewFg: reviewCount ? A : '#1c1b19', scanLabel: this.left(ex) ? (ex.sheets.length ? 'Continue scanning · ' + this.left(ex) + ' left' : 'Start scanning') : 'All sheets scanned',
+      short: ex.title.split(' · ')[0], scanBg: this.left(ex) ? '#f97316' : '#e6e2da',
+      hasScanHint: keyNoneOf(ex) && this.left(ex) > 0, scanHint: 'Add the answer key first — sheets scanned without one can’t be graded.' };
+    const initials = (n) => n.split(' ').map(x => x[0]).join('');
+    let listRows;
+    const lt = s.listTab === 'remaining' ? 'remaining' : s.listTab === 'review' ? 'review' : 'scanned';
+    if (lt !== 'remaining') {
+      listRows = ex.sheets.map((sh, i) => { const st = this.student(ex, sh.roll), known = !!st, nm = this.nameOf(ex, sh), ed = sh.edited.roll || sh.edited.set; return { name: nm, roll: sh.roll, initials: st && st.name ? initials(st.name) : known ? '#' : '?', nameColor: known ? '#1c1b19' : A, meta: (sh.approved ? 'approved' : sh.time) + (ed ? ' · edited' : ''), flag: this.needsCheck(ex, sh), flagText: this.flagText(ex, sh), score: this.fmt(this.score(ex, sh)) + '/' + this.maxOf(ex), open: () => this.setState({ screen: 'review', sheetIdx: i, filter: 'all' }) }; }).sort((a, b) => (b.flag ? 1 : 0) - (a.flag ? 1 : 0));
+      if (lt === 'review') listRows = listRows.filter(r => r.flag);
+    } else {
+      listRows = unm.map(st => ({ name: Component.who(st), roll: st.roll, initials: st.name ? initials(st.name) : '#', nameColor: '#6f6b64', meta: 'not scanned', flag: false, flagText: '', score: '—', open: () => this.left(ex) ? this.startScan() : this.showToast('All sheets are in — check sheets tagged “Check roll”.') }));
+    }
+    const sh = ex.sheets[Math.min(s.sheetIdx, ex.sheets.length - 1)];
+    let sheet = {}, reviewRows = [], filters = [], idc = {};
+    const idI = sh ? this.idIssue(ex, sh) : null;
+    if (sh) {
+      const sc = this.score(ex, sh), K = this.keyOf(ex, sh.set), known = !!this.student(ex, sh.roll);
+      const edBits = [sh.edited.roll && 'roll edited', sh.edited.set && 'set edited'].filter(Boolean);
+      sheet = { name: this.nameOf(ex, sh), nameColor: known ? '#1c1b19' : A, roll: sh.roll, set: sh.set, time: sh.time, editedNote: edBits.length ? ' · ' + edBits.join(', ') : '', skewNote: Component.skewNote(sh.skew), score: this.fmt(sc), n: this.maxOf(ex), pct: sc == null ? 'not graded' : Math.round(sc / this.maxOf(ex) * 100) + '%', pos: `${s.sheetIdx + 1} of ${ex.sheets.length}` };
+      const rollBad = idI === 'roll-missing' || idI === 'roll-dup', setBad = !ex.sets.includes(sh.set);
+      const dupOf = idI === 'roll-dup' ? ex.sheets.find(o => o.id !== sh.id && o.roll === sh.roll) : null;
+      const rx = sh.raw && sh.raw.rollX, sx = sh.raw && sh.raw.setX;
+      const msg = idI === 'roll-missing' && this.rollUnclear(sh) && rx ? 'Two bubbles filled in roll column ' + (rx[0].c + 1) + ' (' + rx.map(x => x.d).join(' and ') + ') — tap Roll to pick the right student.'
+        : idI === 'roll-missing' ? 'Roll ' + sh.roll + ' isn’t on the class list — tap Roll to match this sheet to a student.'
+        : idI === 'roll-dup' ? 'Another sheet (scanned ' + dupOf.time + ') also reads roll ' + sh.roll + '. Check the written name and fix whichever is wrong.'
+        : setBad && sx && sh.set === sh.raw.set ? 'Two bubbles filled in set code column ' + (sx[0].c + 1) + ' (' + sx.map(x => x.d).join(' and ') + '), so this sheet isn’t graded. Tap Set code to choose.'
+        : setBad ? 'Set code couldn’t be read, so this sheet isn’t graded. Tap Set code to pick the right one.' : '';
+      const box = (bad, edited) => bad ? ['oklch(0.97 0.035 75)', 'oklch(0.8 0.09 75)', A, 'Fix'] : ['#fffefb', '#e6e2da', '#1c1b19', edited ? 'Edited ✎' : 'Edit ✎'];
+      const rb = box(rollBad, sh.edited.roll), sbx = box(setBad, sh.edited.set);
+      idc = { rollBg: rb[0], rollBorder: rb[1], rollFg: rb[2], rollCta: rb[3], setBg: sbx[0], setBorder: sbx[1], setFg: sbx[2], setCta: sbx[3], hasMsg: !!msg, msg,
+        hasRoll: !!LY.roll, hasSet: !!LY.set,
+        editRoll: () => this.openEdit('roll', sh), editSet: () => this.openEdit('set', sh),
+        viewScan: () => this.setState({ sheetFull: true, fullFit: true, fullScan: sh.id }) };
+      const dblWrong = ex.rules.double === 'wrong';
+      const rows = sh.answers.map((a, i) => {
+        const k = K ? K[i] : -9;
+        // 'double' = two firm marks counted wrong by rule; 'multi' = two firm marks waiting for the teacher
+        const st = a.v === -1 ? 'blank' : a.v === -2 ? (dblWrong ? 'double' : 'multi') : (!K || k < 0) ? 'none' : a.v === k ? 'right' : 'wrong';
+        const bubbles = L.map((lab, j) => {
+          const marked = a.v === j || (a.v === -2 && a.multi && a.multi.includes(j));
+          let bg = 'transparent', fg = '#8a857c', border = '#ddd8ce', bs = 'solid';
+          if (marked) { const c = st === 'right' ? G : (st === 'wrong' || st === 'double') ? R : st === 'none' ? '#1c1b19' : A; bg = c; border = c; fg = '#fff'; }
+          else if (a.erased === j) { bg = '#e6e2da'; border = '#cfcac0'; fg = '#a8a39a'; }
+          else if (j === k && st !== 'right') { border = G; fg = G; bs = 'dashed'; }
+          return { label: lab, sz: bSz, bg, fg, border, borderStyle: bs, tap: () => this.upd(ex.id, e => ({ ...e, sheets: e.sheets.map(x => x.id === sh.id ? { ...x, answers: x.answers.map((y, qi) => qi === i ? { v: j, fixed: true } : y) } : x) })) };
+        });
+        const mk = { right: ['✓', 'oklch(0.95 0.04 150)', G], wrong: ['✕', 'oklch(0.95 0.035 28)', R], double: ['2×', 'oklch(0.95 0.035 28)', R], blank: ['–', '#efece5', '#8a857c'], multi: ['?', 'oklch(0.93 0.05 75)', A], none: ['·', '#efece5', '#6f6b64'] }[st];
+        const note = st === 'double' ? 'double · 0' : st === 'multi' ? 'pick one' : a.erased != null ? 'erased ' + L[a.erased] : a.fixed ? 'fixed' : '';
+        return { q: 'Q' + (i + 1), st, bubbles, mark: mk[0], markBg: mk[1], markFg: mk[2], note, noteFg: st === 'double' ? R : st === 'multi' ? A : '#8a857c',
+          rowBg: st === 'multi' ? 'oklch(0.975 0.025 75)' : st === 'double' ? 'oklch(0.98 0.015 28)' : 'transparent' };
+      });
+      const isRev = (r) => r.st === 'multi';
+      const cnt = { all: N, wrong: rows.filter(r => r.st === 'wrong' || r.st === 'double').length, review: rows.filter(isRev).length, right: rows.filter(r => r.st === 'right').length, double: rows.filter(r => r.st === 'double' || r.st === 'multi').length, blank: rows.filter(r => r.st === 'blank').length };
+      reviewRows = rows.filter(r => s.filter === 'all' || (s.filter === 'review' ? isRev(r) : s.filter === 'wrong' ? (r.st === 'wrong' || r.st === 'double') : s.filter === 'double' ? (r.st === 'double' || r.st === 'multi') : r.st === s.filter));
+      filters = [['all', 'All'], ['review', 'Needs review'], ['double', 'Double-filled'], ['wrong', 'Wrong'], ['blank', 'Blank'], ['right', 'Correct']].filter(([id]) => !['review', 'double', 'blank'].includes(id) || cnt[id]).map(([id, label]) => ({ label, count: cnt[id], bg: s.filter === id ? '#1c1b19' : '#fffefb', fg: s.filter === id ? '#f6f4ef' : '#1c1b19', border: s.filter === id ? '#1c1b19' : '#e6e2da', pick: () => this.setState({ filter: id }) }));
+    }
+    const nextIdx = () => { const i = ex.sheets.findIndex((x, ii) => ii !== s.sheetIdx && this.needsCheck(ex, x)); return i >= 0 ? i : (s.sheetIdx + 1) % Math.max(1, ex.sheets.length); };
+    const shIssues = sh ? this.issues(sh, ex) : 0;
+    // exam rule for double-filled answers
+    const dblTotal = ex.sheets.reduce((n, x) => n + this.doubles(x), 0);
+    const ruleW = ex.rules.double === 'wrong';
+    const setRule = (v) => { if (ex.rules.double === v) return; this.upd(ex.id, e => ({ ...e, rules: { ...e.rules, double: v } })); this.showToast(dblTotal + ' double-filled answer' + (dblTotal === 1 ? '' : 's') + (v === 'wrong' ? ' now count as wrong' : ' sent to review'), 2600); };
+    // answer key: one per set code
+    const ks = ex.sets.includes(s.keySel) ? s.keySel : ex.sets[0];
+    const curKey = ex.keys[ks];
+    const keyRows = curKey.map((k, i) => ({ q: 'Q' + (i + 1), bubbles: L.map((lab, j) => ({ label: lab, sz: kSz, bg: k === j ? '#1c1b19' : 'transparent', fg: k === j ? '#f6f4ef' : '#8a857c', border: k === j ? '#1c1b19' : '#ddd8ce',
+      tap: () => this.upd(ex.id, e => ({ ...e, keys: { ...e.keys, [ks]: e.keys[ks].map((x, qi) => qi === i ? (x === j ? -1 : j) : x) },
+        keySrc: e.keySrc[ks] ? { ...e.keySrc, [ks]: { ...e.keySrc[ks], edited: true } } : e.keySrc })) })) }));
+    // per-set stats, computed once — an exam can carry hundreds of sets
+    const usedMap = {}; ex.sheets.forEach(x => { usedMap[x.set] = (usedMap[x.set] || 0) + 1; });
+    const doneOf = (code) => ex.keys[code].reduce((n, k) => n + (k >= 0 ? 1 : 0), 0);
+    const sheetsOn = (code) => usedMap[code] || 0;
+    const tagOf = (code) => { const sr = ex.keySrc[code]; return sr ? (sr.edited ? 'Set · DB ✎' : 'Set · DB') : 'Set · manual'; };
+    const keyMany = !!LY.set && ex.sets.length > 4;
+    const keyTabs = keyMany ? [] : ex.sets.map(code => { const on = code === ks, done = doneOf(code); return { code, tag: tagOf(code).replace(' · manual', ''), prog: done + '/' + N, progFg: on ? '#f6f4ef' : done < N ? A : '#6f6b64', bg: on ? '#1c1b19' : '#fffefb', fg: on ? '#f6f4ef' : '#1c1b19', border: on ? '#1c1b19' : '#e6e2da', pick: () => this.setState({ keySel: code }) }; });
+    const nOn = sheetsOn(ks);
+    const curDone = doneOf(ks);
+    const keyCur = { code: ks, tag: tagOf(ks), prog: curDone + '/' + N + ' answers', progFg: curDone < N ? 'oklch(0.85 0.1 75)' : '#b9b4aa' };
+    const gaps = ex.sets.filter(st => ex.keys[st].some(k => k < 0));
+    const usedSets = Object.keys(usedMap).filter(st => ex.sets.includes(st));
+    const ksIdx = ex.sets.indexOf(ks);
+    // set picker (only built while open)
+    let sp = {};
+    if (s.setPick) {
+      const q = s.setPickQ || '', F = s.setPickF || 'all';
+      const test = { all: () => true, used: (c) => !!usedMap[c], gaps: (c) => ex.keys[c].some(k => k < 0), db: (c) => !!ex.keySrc[c], manual: (c) => !ex.keySrc[c] };
+      const counts = { all: ex.sets.length, used: usedSets.length, gaps: gaps.length, db: ex.sets.filter(c => ex.keySrc[c]).length };
+      counts.manual = ex.sets.length - counts.db;
+      const list = ex.sets.filter(c => c.startsWith(q) && test[F](c));
+      sp = {
+        q, sub: ex.sets.length + ' sets · ' + gaps.length + ' incomplete · ' + usedSets.length + ' used on scanned sheets',
+        setQ: (ev) => this.setState({ setPickQ: ev.target.value.replace(/\D/g, '').slice(0, 3) }),
+        filters: [['all', 'All'], ['used', 'On scanned sheets'], ['gaps', 'Incomplete'], ['db', 'From database'], ['manual', 'Manual']].map(([id, label]) => ({ label, count: counts[id], bg: F === id ? '#1c1b19' : '#fffefb', fg: F === id ? '#f6f4ef' : '#1c1b19', border: F === id ? '#1c1b19' : '#e6e2da', pick: () => this.setState({ setPickF: id }) })),
+        items: list.map(c => { const on = c === ks, d = doneOf(c), u = usedMap[c] || 0; return { code: c, note: d < N ? d + '/' + N : u ? u + ' sheet' + (u > 1 ? 's' : '') : ex.keySrc[c] ? 'DB' : '✎', noteFg: on ? '#f6f4ef' : d < N ? A : u ? G : '#8a857c', bg: on ? '#1c1b19' : d < N ? 'oklch(0.97 0.03 75)' : '#fffefb', fg: on ? '#f6f4ef' : '#1c1b19', border: on ? '#1c1b19' : d < N ? 'oklch(0.88 0.06 75)' : '#e6e2da', pick: () => this.setState({ keySel: c, setPick: false, setPickQ: '' }) }; }),
+        empty: !list.length, emptyText: q ? 'No set starting with “' + q + '”' + (F !== 'all' ? ' in this filter' : '') + '.' : 'No sets in this filter.',
+        canAdd: q.length === 3 && !ex.sets.includes(q), add: () => this.addSet(q),
+      };
+    }
+    // where the selected set's key came from
+    const src = ex.keySrc[ks];
+    const anyKey = ex.sets.some(st => ex.keys[st].some(k => k >= 0));
+    const MK = this.marksOf(ex), marksTxt = '+' + MK.right + ' / −' + MK.wrong + ' per answer';
+    // the exam's Pythagoras link, shown on the answer key's "From database" tab
+    const lnk = ex.link, editedN = lnk ? ex.sets.filter(st => ex.keySrc[st] && ex.keySrc[st].edited).length : 0;
+    const kl = {
+      linked: !!lnk, title: ex.title, code: lnk ? lnk.code : '',
+      meta: N + ' Q · ' + LY.opts + ' options · ' + Component.setsLabel(ex.sets) + ' · ' + marksTxt,
+      from: lnk ? Component.host(lnk.server) + ' · fetched ' + lnk.at + ' · ' + (ex.noRoster ? 'no class list' : ex.roster.length + ' students') : '',
+      fitText: editedN ? editedN + ' set key' + (editedN > 1 ? 's' : '') + ' edited here — re-fetch to restore the website’s version' : 'Each sheet is graded with the key of the set code bubbled on it',
+      fitFg: editedN ? A : G,
+      btnLabel: s.linkBusy ? 'Fetching…' : 'Re-fetch from website', btnBg: s.linkBusy ? '#6f6b64' : '#1c1b19',
+      refetch: () => this.refetch(ex),
+      intro: lnk ? 'Linked to the wrong paper? Link the right Exam ID — its sets and keys replace these.'
+        : 'Pythagoras saves every question paper it generates with one answer key per set code (001, 002, …). Link this exam to it and each sheet is graded with the key of the set it bubbled.',
+      openLabel: lnk ? 'Link a different exam' : 'Link Pythagoras exam', open: () => this.openLink(ex.id, 'key'),
+    };
+    // link / import screen
+    const lt0 = s.linkTarget ? s.exams.find(e => e.id === s.linkTarget) : null, fl = s.linkForm, srvN = Component.normServer(s.server);
+    const lf = {
+      title: lt0 ? 'Link to Pythagoras' : 'Import exam',
+      sub: lt0 ? 'Fetch the answer keys for ' + lt0.title + ' from the question paper saved on the website.' : 'Bring in a question paper generated on Pythagoras — every set’s answer key, the marking and the class list.',
+      backLabel: s.linkFrom === 'key' ? 'Answer key' : 'Exams',
+      back: () => this.setState({ screen: s.linkFrom || 'home', linkErr: '' }),
+      link: fl.link, code: fl.code, token: fl.token,
+      setLink: (e) => { const v = e.target.value, p = Component.parseSyncLink(v); this.setState(st => ({ linkErr: '', linkForm: p ? { link: v, code: p.code, token: p.token, server: p.server } : { ...st.linkForm, link: v, server: '' } })); },
+      setCode: (e) => { const v = e.target.value; this.setState(st => ({ linkErr: '', linkForm: { ...st.linkForm, code: v } })); },
+      setToken: (e) => { const v = e.target.value; this.setState(st => ({ linkErr: '', linkForm: { ...st.linkForm, token: v } })); },
+      enter: (e) => { if (e.key === 'Enter') this.linkGo(); },
+      serverText: fl.server ? 'Website: ' + Component.host(fl.server) + ' (from the link)' : srvN ? 'Website: ' + Component.host(srvN) + ' · change it in Settings' : 'No website set yet — paste a sync link, or add the address in Settings.',
+      hasErr: !!s.linkErr, err: s.linkErr,
+      btnLabel: s.linkBusy ? 'Fetching answer keys…' : lt0 ? 'Fetch answer keys' : 'Import exam', btnBg: s.linkBusy ? '#6f6b64' : '#1c1b19',
+      go: () => this.linkGo(),
+    };
+    const firstGap = gaps.find(st => usedMap[st]) || gaps[0];
+    const noKey = !anyKey;
+    const ie = this.ex(s.insId) || ex;
+    const ip = pctOf(ie).slice().sort((a, b) => a - b);
+    const med = ip.length ? (ip.length % 2 ? ip[(ip.length - 1) / 2] : (ip[ip.length / 2 - 1] + ip[ip.length / 2]) / 2) : null;
+    const insStats = [['Mean', avgOf(ie)], ['Median', med == null ? '—' : Math.round(med) + '%'], ['High', ip.length ? Math.round(ip[ip.length - 1]) + '%' : '—'], ['Low', ip.length ? Math.round(ip[0]) + '%' : '—']].map(([k, v]) => ({ k, v }));
+    const bc = [0, 0, 0, 0, 0]; ip.forEach(p => bc[Math.max(0, Math.min(4, Math.floor(p / 20)))]++);   // negative marking can push a score below 0
+    const bmax = Math.max(1, ...bc);
+    const bins = bc.map((n, i) => ({ n, h: Math.max(4, n / bmax * 100) + '%', label: `${i * 20}–${i * 20 + 20}`, color: i < 2 ? R : i < 3 ? A : '#1c1b19' }));
+    const graded0 = ie.sheets.map(x => ({ x, K: this.keyOf(ie, x.set) })).filter(g => g.K);
+    const items = Array.from({ length: ie.layout.n }, (_, i) => {
+      const graded = graded0.filter(g => g.K[i] >= 0);
+      const n = graded.length || 1;
+      const c = graded.filter(g => g.x.answers[i].v === g.K[i]).length;
+      const wrongCounts = Array(ie.layout.opts).fill(0); graded.forEach(g => { const v = g.x.answers[i].v; if (v >= 0 && v !== g.K[i]) wrongCounts[v]++; });
+      const top = wrongCounts.indexOf(Math.max(...wrongCounts));
+      const p = Math.round(c / n * 100);
+      return { q: 'Q' + (i + 1), p, pct: p + '%', w: p + '%', color: p < 50 ? R : p < 70 ? A : G, note: Math.max(...wrongCounts) ? 'trap: ' + Component.labelsFor(ie.layout)[top] : '' };
+    }).sort((a, b) => a.p - b.p);
+    const insChips = s.exams.filter(e => e.sheets.length).map(e => ({ label: e.title, bg: e.id === ie.id ? '#1c1b19' : '#fffefb', fg: e.id === ie.id ? '#f6f4ef' : '#1c1b19', border: e.id === ie.id ? '#1c1b19' : '#e6e2da', pick: () => this.setState({ insId: e.id }) }));
+    // scanner
+    const ph = s.phase;
+    const wob = ph === 'search' ? Math.sin(s.t * 0.9) * 2 : 0;
+    // the sheet as the camera sees it: tilted in 3D (perspective) and turned in-plane; once captured it is shown straightened
+    const P = s.pose || { rx: 0, ry: 0, rz: 0, flip: false };
+    const tilt = Component.tiltOf(P), steep = tilt > s.maxTilt;
+    const flat = ph === 'captured';
+    const scl = ph === 'align' ? 0.86 + 0.14 * s.progress / 100 : flat || ph === 'ready' ? 1 : 0.86;
+    const sheetTf = flat ? 'perspective(600px) rotateZ(0deg) rotateX(0deg) rotateY(0deg) scale(1)'
+      : `perspective(600px) rotateZ(${(P.rz + wob * 0.4).toFixed(2)}deg) rotateX(${(P.rx + wob * 0.5).toFixed(2)}deg) rotateY(${(P.ry + wob).toFixed(2)}deg) scale(${scl.toFixed(3)})`;
+    const bracket = ph === 'reject' ? 'oklch(0.7 0.16 28)' : ph === 'search' ? 'rgba(255,255,255,.55)' : (ph === 'align' && steep) ? 'oklch(0.72 0.15 50)' : ph === 'align' ? 'oklch(0.82 0.13 80)' : 'oklch(0.8 0.15 150)';
+    const cornersOn = ph === 'align' || ph === 'ready' || flat;
+    const rot = Math.round(P.flip ? P.rz - 180 : P.rz);
+    const lk = s.last && s.last.skew;
+    const lvl = {
+      show: ph === 'search' || ph === 'align' || ph === 'ready' || flat,
+      dx: (flat ? 0 : Math.max(-9, Math.min(9, P.ry / 45 * 9))).toFixed(1) + 'px', dy: (flat ? 0 : Math.max(-9, Math.min(9, P.rx / 45 * 9))).toFixed(1) + 'px',
+      c: flat ? 'oklch(0.8 0.15 150)' : steep ? 'oklch(0.72 0.15 50)' : tilt > 6 ? 'oklch(0.82 0.13 80)' : 'oklch(0.8 0.15 150)',
+      text: flat && lk ? 'Straightened' + (lk.tilt >= 3 ? ' · was ' + lk.tilt + '° tilted' : '') + (lk.flip ? ' · rotated upright' : Math.abs(lk.rot) >= 3 ? ' · turned ' + Math.abs(lk.rot) + '°' : '')
+        : 'Tilt ' + Math.round(tilt) + '° · ' + (steep ? 'too steep' : tilt > 6 ? 'auto-correcting' : 'flat') + (P.flip && ph !== 'search' ? ' · upside down' : Math.abs(rot) >= 3 ? ' · turned ' + Math.abs(rot) + '°' : ''),
+    };
+    // viewfinder shows the exam's real printed sheet, filled in by the student, sized to fit the frame
+    const pr = s.pendingRead;
+    const vfZ = Math.min(270 / 820, 370 / Component.sheetH(LY));
+    const vfH = Math.round(Component.sheetH(LY) * vfZ), vfW = Math.round(820 * vfZ);
+    const vf = { ...this.layoutProps(ex), z: vfZ, w: vfW + 'px', h: vfH + 'px', ml: -vfW / 2 + 'px', mt: -vfH / 2 + 'px',
+      // detection rings sit on the sheet's printed corner squares (29px from each edge at full size)
+      co: (29 * vfZ - 7).toFixed(1) + 'px', cornerC: cornersOn ? bracket : 'transparent', quadC: cornersOn ? bracket : 'transparent',
+      scan: (s.pending && pr) ? this.scanMarks(ex, s.pending, s.pendingSet, pr.roll, pr.set, ph === 'captured', { name: pr.name, cls: ex.cls, roll: pr.stuRoll, set: LY.set ? s.pendingSet : '' }, pr) : null };
+    const mode = this.mode();
+    const msgs = { search: 'Looking for an answer sheet…',
+      align: steep ? 'Too steep — hold the phone flatter over the sheet' : P.flip ? 'Upside down — will rotate it upright' : 'Hold steady — 4 corners found',
+      ready: 'Aligned. Tap the shutter.', captured: 'Captured · move to next sheet', done: 'All sheets scanned',
+      reject: s.rejectWhy === 'steep' ? 'Couldn’t get a flat enough view — not graded. Try again' : 'Corner mark unclear — not graded. Reposition sheet' };
+    const dark = s.screen === 'scan';
+    // exam hub: setup checklist — answer sheet → answer key → grading rules
+    const OK = { dot: '✓', dotBg: 'oklch(0.95 0.04 150)', dotFg: 'oklch(0.45 0.11 150)', subFg: '#6f6b64', ctaFg: '#6f6b64' };
+    const NEED = { dotBg: 'oklch(0.62 0.13 70)', dotFg: '#fff', subFg: 'oklch(0.5 0.12 70)', ctaFg: '#1c1b19' };
+    const keyLine = noKey ? 'Missing — link the Pythagoras exam or enter it'
+      : gaps.length ? (LY.set ? gaps.length + ' of ' + ex.sets.length + ' sets incomplete' : doneOf(ex.sets[0]) + '/' + N + ' answers entered')
+      : (LY.set ? ex.sets.length + ' set' + (ex.sets.length > 1 ? 's' : '') + ' complete' : 'Complete') + (ex.link ? ' · from Pythagoras ' + ex.link.code : ex.keySrc[ex.sets[0]] ? ' · from database' : ' · entered manually');
+    const steps = [
+      { ...OK, title: 'Answer sheet', sub: N + ' questions · ' + L[0] + '–' + L[L.length - 1] + (LY.roll ? ' · ' + LY.roll + '-digit roll' : '') + (LY.set ? ' · set code' : ''), cta: ex.sheets.length ? 'View' : 'Edit', go: () => this.setState({ screen: 'sheet', sbFrom: 'exam', sb: this.layoutProps(ex) }) },
+      { ...(gaps.length ? { ...NEED, dot: '2' } : OK), title: 'Answer key', sub: keyLine, cta: noKey ? 'Add' : gaps.length ? 'Finish' : 'Edit', go: () => this.setState({ screen: 'key', keyMode: noKey ? 'db' : 'manual', keySel: firstGap || null }) },
+      { ...OK, title: 'Grading rules', sub: 'Double fill: ' + (ex.rules.double === 'wrong' ? 'counted wrong' : 'sent to review') + ' · blanks score 0', cta: 'Edit', go: () => this.setState({ screen: 'rules' }) },
+    ];
+    const ready = steps.filter(x => x.dot === '✓').length;
+    const setup = { steps, prog: ready === 3 ? 'Ready to scan' : ready + ' of 3 ready', progFg: ready === 3 ? 'oklch(0.45 0.11 150)' : 'oklch(0.5 0.12 70)' };
+    const nRev = reviewCount, nScan = ex.sheets.length, nLeft = unm.length;
+    const listTabs = [['review', 'To review', nRev], ['scanned', 'All scanned', nScan], ['remaining', 'Not yet', nLeft]].map(([id, label, count]) => ({ label, count, cFg: id === 'review' && count ? A : '#8a857c', bg: lt === id ? '#fffefb' : 'transparent', sh: lt === id ? '0 1px 3px rgba(0,0,0,.08)' : 'none', pick: () => this.setState({ listTab: id }) }));
+    // grading rules screen
+    const ruleInfo = [
+      { t: 'Erased mark', d: 'A mark much lighter than the other is treated as erased; the darker one is graded.', v: 'under ' + s.erasePct + '%' },
+      { t: 'Blank question', d: 'Treated as unanswered. It scores 0 and doesn’t hold the sheet for review.', v: '0 marks' },
+      { t: 'Question with no key answer', d: 'Not graded for any student until the key is filled in.', v: 'skipped' },
+      { t: 'Marks', d: ex.link ? 'Set on Pythagoras for exam ' + ex.link.code + ' — a wrong answer (or a double fill counted wrong) loses the deduction.' : 'One mark per correct answer, nothing taken off for a wrong one.', v: '+' + MK.right + ' / −' + MK.wrong },
+    ];
+    const ruleIdInfo = [
+      { t: 'Roll not on the class list, repeated, or double-filled', d: 'The sheet is held until you match it to a student; the correction panel suggests likely rolls.' },
+      { t: 'Set code unreadable or not in the key', d: 'The sheet isn’t graded until you choose a set; suggestions are ranked by the digits read and by score.' },
+    ];
+    // settings
+    const md = this.mode();
+    const linkedN = s.exams.filter(e => e.link).length, SV = s.srv || { state: 'idle', text: '' };
+    const srvIdle = srvN ? (linkedN ? linkedN + ' exam' + (linkedN > 1 ? 's' : '') + ' linked · ' : '') + 'tap Test to check the connection' : 'Not set — importing from a sync link fills it in.';
+    const set = {
+      captureText: md === 'auto' ? 'Captures on its own once the 4 corners are steady.' : 'You press the shutter when the corners turn green.',
+      aBg: md === 'auto' ? '#fffefb' : 'transparent', aSh: md === 'auto' ? '0 1px 3px rgba(0,0,0,.08)' : 'none',
+      mBg: md === 'manual' ? '#fffefb' : 'transparent', mSh: md === 'manual' ? '0 1px 3px rgba(0,0,0,.08)' : 'none',
+      steppers: [
+        { t: 'Maximum tilt', d: 'Steeper photos are refused and the teacher is asked to hold the phone flatter.', v: s.maxTilt + '°', dec: () => this.setState({ maxTilt: Math.max(10, s.maxTilt - 5) }), inc: () => this.setState({ maxTilt: Math.min(40, s.maxTilt + 5) }) },
+        { t: 'Erased-mark threshold', d: 'A second mark lighter than this share of the darker one counts as erased.', v: s.erasePct + '%', dec: () => this.setErase(s.erasePct - 5), inc: () => this.setErase(s.erasePct + 5) },
+      ],
+      server: s.server,
+      setServer: (ev) => { const v = ev.target.value; Component.saveServer(v.trim()); this.setState({ server: v, srv: { state: 'idle', text: '' } }); },
+      serverEnter: (ev) => { if (ev.key === 'Enter') this.testServer(); },
+      test: () => this.testServer(), testLabel: SV.state === 'busy' ? 'Testing…' : 'Test',
+      srvDot: { ok: 'oklch(0.62 0.13 150)', bad: 'oklch(0.6 0.16 28)', busy: 'oklch(0.72 0.13 75)' }[SV.state] || '#cfcac0',
+      srvText: SV.state === 'idle' ? srvIdle : SV.text,
+      inst: s.inst, setInst: (ev) => { const v = ev.target.value; this.setState(st => ({ inst: v, exams: st.exams.map(e => ({ ...e, layout: { ...e.layout, inst: v } })), sb: { ...st.sb, inst: v } })); },
+    };
+    const guide = [
+      { n: '1', t: 'Set up the answer sheet', d: 'Questions, options, roll and set-code grids — then print.' },
+      { n: '2', t: 'Add the answer key', d: 'Link the exam on Pythagoras to fetch every set’s key, or enter it by hand.' },
+      { n: '3', t: 'Scan the stack', d: 'Auto-capture straightens tilted sheets and grades each one.' },
+      { n: '4', t: 'Review & export', d: 'Fix the few flagged sheets, then export results as CSV.' },
+    ];
+    const tabOn = (sc) => s.screen === sc ? '#1c1b19' : '#a8a39a';
+    return {
+      isHome: s.screen === 'home', isExam: s.screen === 'exam', isReview: s.screen === 'review' && !!sh, isKey: s.screen === 'key', isInsights: s.screen === 'insights', isScan: dark,
+      showTabs: ['home', 'insights', 'docs', 'settings'].includes(s.screen),
+      tabFg: { home: tabOn('home'), insights: tabOn('insights'), docs: tabOn('docs'), settings: tabOn('settings') },
+      ...this.docVals(),
+      isRules: s.screen === 'rules', isLink: s.screen === 'link', isSettings: s.screen === 'settings',
+      home, setup, listTabs, ruleInfo, ruleIdInfo, set, guide, kl, lf,
+      listMore: lt === 'review' && nRev === 0 && nScan > 0, listMoreLabel: 'All clear — show all ' + nScan + ' scanned sheets', listMoreGo: () => this.setState({ listTab: 'scanned' }),
+      goSettings: () => this.setState({ screen: 'settings' }), importExam: () => this.openLink(null, 'home'),
+      sbColor: (dark || s.sheetFull || s.screen === 'dcam') ? '#f6f4ef' : '#1c1b19',
+      hasToast: !!s.toast, toast: s.toast,
+      examCards, hasCont: !!contEx, cont, exam,
+      scanCont: () => contEx ? this.startScan(contEx.id) : this.showToast('Nothing left to scan.'),
+      newExam: () => this.setState(st => ({ screen: 'sheet', sbFrom: 'home', sb: { ...st.sb, exam: 'Untitled quiz' } })),
+      ...this.sheetVals(),
+      goHome: () => this.setState({ screen: 'home' }), goInsights: () => this.setState({ screen: 'insights' }),
+      goKey: () => this.setState({ screen: 'key', keyMode: noKey ? 'db' : 'manual' }), backToExam: () => this.setState({ screen: 'exam' }),
+      saveKey: () => { this.setState({ screen: 'exam' }); this.showToast((LY.set ? 'Set ' + ks + ' key saved · ' + nOn : 'Answer key saved · ' + ex.sheets.length) + ' sheets re-graded'); },
+      saveKeyLabel: LY.set ? 'Save Set ' + ks + ' key' : 'Save answer key',
+      keyManual: s.keyMode !== 'db', keyDb: s.keyMode === 'db',
+      kmBg: s.keyMode !== 'db' ? '#fffefb' : 'transparent', kmSh: s.keyMode !== 'db' ? '0 1px 3px rgba(0,0,0,.08)' : 'none',
+      kdBg: s.keyMode === 'db' ? '#fffefb' : 'transparent', kdSh: s.keyMode === 'db' ? '0 1px 3px rgba(0,0,0,.08)' : 'none',
+      keyToManual: () => this.setState({ keyMode: 'manual' }), keyToDb: () => this.setState({ keyMode: 'db' }),
+      keySrcShow: !!src, keySrcFg: src && src.edited ? A : G,
+      keySrcText: src ? 'From Pythagoras · ' + src.paper + ' · ' + src.at + (src.edited ? ' · edited by you' : '') : '',
+      keySrcBtn: s.linkBusy ? 'Fetching…' : src && src.edited ? 'Revert' : 'Re-fetch',
+      keySrcAct: () => ex.link ? this.refetch(ex) : this.showToast('This exam isn’t linked to a Pythagoras exam.'),
+      keyBanner: !!firstGap, keyBannerTitle: noKey ? 'No answer key yet' : 'Answer key incomplete',
+      keyBannerText: !firstGap ? '' : noKey ? 'Link the Pythagoras exam or enter it manually before grading.' : (LY.set ? (gaps.length > 1 ? gaps.length + ' sets are incomplete — e.g. Set ' + firstGap + ' (' + doneOf(firstGap) + '/' + N + ').' : 'Set ' + firstGap + ' has ' + doneOf(firstGap) + '/' + N + ' answers.') : doneOf(firstGap) + '/' + N + ' answers set.') + ' Questions without a key aren’t graded.',
+      keyMany, keyFew: !keyMany, keyCur,
+      keyManySummary: ex.sets.length + ' sets · ' + (ex.sets.length - gaps.length) + ' complete' + (gaps.length ? ' · ' + gaps.length + ' incomplete' : '') + ' · Set ' + ks + ': ' + nOn + ' scanned sheet' + (nOn === 1 ? '' : 's') + '. Tap a filled bubble again to clear it.',
+      keyPrev: () => this.setState({ keySel: ex.sets[(ksIdx - 1 + ex.sets.length) % ex.sets.length] }),
+      keyNext: () => this.setState({ keySel: ex.sets[(ksIdx + 1) % ex.sets.length] }),
+      setPick: s.setPick, sp, openSetPick: () => this.setState({ setPick: true, setPickQ: '', setPickF: 'all' }), closeSetPick: () => this.setState({ setPick: false }),
+      keyBannerBtn: noKey ? 'Get answer key' : 'Finish key',
+      openKeyFix: () => this.setState({ screen: 'key', keyMode: noKey ? 'db' : 'manual', keySel: firstGap }),
+      keyHasSets: !!LY.set, keyTabs,
+      keyTabNote: 'Set ' + ks + ' · ' + nOn + ' scanned sheet' + (nOn === 1 ? '' : 's') + ' graded with this key. Tap a filled bubble again to clear it.',
+      startScan: () => this.left(ex) ? this.startScan() : this.showToast('Every sheet for this exam is scanned.'),
+      ...this.editVals(ex), closeEdit: () => this.setState({ edit: null }), idc, vf, keySub: LY.set ? 'one key per set code. Fetch them all from the Pythagoras exam, or enter them set by set. Sheets are graded with the key for the set they bubbled.' : 'enter the key manually or fetch it from Pythagoras.',
+      tabScanned: () => this.setState({ listTab: 'scanned' }), tabRemaining: () => this.setState({ listTab: 'remaining' }),
+      tabScannedBg: s.listTab === 'scanned' ? '#fffefb' : 'transparent', tabScannedSh: s.listTab === 'scanned' ? '0 1px 3px rgba(0,0,0,.08)' : 'none',
+      tabRemBg: s.listTab === 'remaining' ? '#fffefb' : 'transparent', tabRemSh: s.listTab === 'remaining' ? '0 1px 3px rgba(0,0,0,.08)' : 'none',
+      listRows, listEmpty: !listRows.length, emptyText: lt === 'review' ? (nScan ? 'Nothing to review — every scanned sheet is clear.' : 'No sheets scanned yet.') : lt === 'scanned' ? 'No sheets yet. Tap scan to begin.' : 'Everyone’s sheet is in.',
+      ruleText: (ruleW ? 'Counted as wrong — no marks, as in board exams.' : 'Sent to review — you pick the intended answer on each sheet.') + ' ' + dblTotal + ' on scanned sheets. A clearly erased mark is ignored and the darker one is graded.',
+      rwBg: ruleW ? '#fffefb' : 'transparent', rwSh: ruleW ? '0 1px 3px rgba(0,0,0,.08)' : 'none',
+      rrBg: !ruleW ? '#fffefb' : 'transparent', rrSh: !ruleW ? '0 1px 3px rgba(0,0,0,.08)' : 'none',
+      ruleWrong: () => setRule('wrong'), ruleReview: () => setRule('review'),
+      exportCsv: () => this.showToast(`results_${ex.id}.csv exported · ${ex.sheets.length} rows`),
+      sheet, reviewRows, reviewEmpty: !reviewRows.length, filters,
+      prevSheet: () => this.setState({ sheetIdx: (s.sheetIdx - 1 + ex.sheets.length) % ex.sheets.length }),
+      nextSheet: () => this.setState({ sheetIdx: (s.sheetIdx + 1) % ex.sheets.length }),
+      approveBg: (shIssues || idI) ? A : '#1c1b19',
+      approveLabel: idI === 'set' ? 'Fix set code to grade this sheet' : idI ? 'Fix roll number to approve' : shIssues ? `Approve with ${shIssues} unresolved` : 'Approve & next sheet',
+      approve: () => { if (idI) return this.openEdit(idI === 'set' ? 'set' : 'roll', sh); const n = nextIdx(); this.upd(ex.id, e => ({ ...e, sheets: e.sheets.map(x => x.id === sh.id ? { ...x, approved: true } : x) })); this.setState({ sheetIdx: n, filter: 'all' }); this.showToast(this.nameOf(ex, sh) + ' approved · ' + this.fmt(this.score(ex, sh)) + '/' + this.maxOf(ex)); },
+      keyRows, keySet: curKey.filter(k => k >= 0).length,
+      insChips, insStats, bins, items, insN: ie.sheets.length,
+      stopScan: () => this.setState({ screen: 'exam', listTab: reviewCount ? 'review' : 'scanned' }),
+      scanDone: ph === 'done', scanActive: ph !== 'done',
+      sheetTf, bracket, scanMsg: msgs[ph], lvl,
+      scanLineTop: ph === 'align' ? (8 + s.progress * 3.7) + 'px' : '8px', scanLineOp: ph === 'align' ? 0.9 : 0,
+      flashOp: ph === 'captured' && s.t < 2 ? 0.55 : 0,
+      showResult: ph === 'captured' && !!s.last, lastName: s.last ? s.last.name : '', lastScore: s.last ? s.last.score : '',
+      lastFlag: !!(s.last && s.last.issues), lastFlagText: s.last ? s.last.flagText : '',
+      sessionCount: s.session,
+      autoBg: mode === 'auto' ? '#f6f4ef' : 'transparent', autoFg: mode === 'auto' ? '#1c1b19' : '#f6f4ef',
+      manBg: mode === 'manual' ? '#f6f4ef' : 'transparent', manFg: mode === 'manual' ? '#1c1b19' : '#f6f4ef',
+      setAuto: () => this.setState({ mode: 'auto' }), setManual: () => this.setState({ mode: 'manual' }),
+      shutterBg: ph === 'ready' || ph === 'align' ? '#f97316' : 'rgba(246,244,239,.35)',
+      shutter: () => { if (ph === 'align' && steep) this.showToast('Too steep to read (' + Math.round(tilt) + '°) — hold the phone flatter over the sheet'); else if (ph === 'align' || ph === 'ready') this.capture(); else if (ph === 'search') this.showToast('No sheet in frame yet.'); },
+    };
+  }
+}
+</script>
+</body>
+</html>
