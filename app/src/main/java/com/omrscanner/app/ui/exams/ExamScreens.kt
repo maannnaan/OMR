@@ -109,9 +109,11 @@ fun ExamBundle.scannedText(): String = if (openRoll) "${sheets.size} scanned" el
 
 /** How an exam stands, in a few words: what its card on Home says. */
 fun ExamBundle.status(): Pair<String, Tone> = when {
-    noKey -> "Add the answer key" to Tone.WARN
+    noKey && sheets.isEmpty() -> "No answer key yet" to Tone.WARN
+    noKey -> "${plural(sheets.size, "sheet")} waiting for the answer key" to Tone.WARN
     keyGaps.isNotEmpty() -> "Answer key not finished" to Tone.WARN
     reviewCount > 0 -> "${plural(reviewCount, "sheet")} to check" to Tone.WARN
+    waitingCount > 0 -> "${plural(waitingCount, "sheet")} waiting for the answer key" to Tone.WARN
     sheets.isEmpty() -> "Ready to scan" to Tone.NEUTRAL
     fromLecturer && toUpload.isNotEmpty() -> "${toUpload.size} not sent to Lecturer.bd yet" to Tone.WARN
     fromPythagoras && toUpload.isNotEmpty() -> "${toUpload.size} not sent to Pythagoras yet" to Tone.WARN
@@ -300,6 +302,7 @@ private fun FormLabel(text: String, hint: String? = null) {
 fun ExamScreen(vm: AppViewModel, nav: NavController, id: Long) {
     val b = rememberBundle(vm, id) ?: return
     var uploading by remember { mutableStateOf(false) }
+    var fetching by remember { mutableStateOf(false) }
     var summary by remember { mutableStateOf<String?>(null) }
     ExamContent(
         b, signedIn = vm.settings.lecturerSignedIn, uploading = uploading,
@@ -319,6 +322,11 @@ fun ExamScreen(vm: AppViewModel, nav: NavController, id: Long) {
             }
         },
         onSignIn = { nav.navigate(Routes.SETTINGS) },
+        fetching = fetching,
+        onGetAnswers = {
+            if (b.fromPythagoras) { if (!fetching) { fetching = true; vm.getPythagorasAnswers(b) { fetching = false } } }
+            else nav.navigate(Routes.key(id))
+        },
     )
     summary?.let { text ->
         AlertDialog(
@@ -330,16 +338,22 @@ fun ExamScreen(vm: AppViewModel, nav: NavController, id: Long) {
     }
 }
 
+/**
+ * One exam: its three steps, then the results. The sheets can be scanned before the answer key is in: they
+ * wait, and are marked as soon as it comes ([onGetAnswers]: fetch it from Pythagoras, or open the key).
+ */
 @Composable
 fun ExamContent(
     b: ExamBundle, signedIn: Boolean, uploading: Boolean,
     onBack: () -> Unit, onSettings: () -> Unit, onKey: () -> Unit, onPrint: () -> Unit, onScan: () -> Unit,
     onSheet: (Long) -> Unit, onAnalysis: () -> Unit, onShare: () -> Unit, onUpload: () -> Unit, onSignIn: () -> Unit,
+    fetching: Boolean = false, onGetAnswers: () -> Unit = onKey,
 ) {
     var showMissing by rememberSaveable { mutableStateOf(false) }
     val keyReady = !b.noKey && b.keyGaps.isEmpty()
     val keyDetail = when {
-        b.noKey -> "Not added yet"
+        b.noKey && b.fromPythagoras -> "Not here yet: get it from Pythagoras"
+        b.noKey -> if (b.sheets.isEmpty()) "Not added yet · you can scan first" else "Not added yet"
         b.keyGaps.isNotEmpty() -> if (b.exam.setCode) "${plural(b.keyGaps.size, "set")} not finished" else "${b.keyDone(b.sets.first())} of ${b.n} answered"
         b.fromPythagoras -> "From Pythagoras · " + if (b.exam.setCode) "all ${plural(b.sets.size, "set")}" else "done"
         b.exam.setCode -> "Done for all ${plural(b.sets.size, "set")}"
@@ -352,10 +366,7 @@ fun ExamContent(
     Screen(
         title = b.exam.title, subtitle = b.meta(), onBack = onBack,
         actions = { IconButton(onClick = onSettings) { Icon(Icons.Outlined.Settings, contentDescription = "Exam settings", tint = Ink) } },
-        bottom = {
-            if (b.noKey) PrimaryButton("Add the answer key", onKey, icon = Icons.Outlined.Key)
-            else PrimaryButton(if (b.sheets.isEmpty()) "Scan sheets" else "Scan more sheets", onScan, icon = Icons.Outlined.PhotoCamera)
-        },
+        bottom = { PrimaryButton(if (b.sheets.isEmpty()) "Scan sheets" else "Scan more sheets", onScan, icon = Icons.Outlined.PhotoCamera) },
     ) {
         item {
             AppCard {
@@ -367,13 +378,23 @@ fun ExamContent(
             }
         }
         if (b.fromLecturer) item { LecturerCard(b, signedIn, uploading, onUpload, onSignIn) }
-        if (b.fromPythagoras) item { PythagorasCard(b, uploading, onUpload) }
+        if (b.fromPythagoras) item { PythagorasCard(b, uploading, onUpload, fetching, onGetAnswers) }
 
         item { SectionTitle("Results", action = if (b.sheets.isNotEmpty()) "Share" else null, onAction = onShare) }
         if (b.sheets.isEmpty()) {
             item { Hint("Scanned sheets show up here, with each student's marks.") }
         } else {
-            item { SummaryCard(b, onAnalysis) }
+            if (b.waitingCount > 0) item {
+                val n = b.waitingCount
+                Banner(
+                    "${plural(n, "sheet")} ${if (n == 1) "is" else "are"} waiting for the answer key. " +
+                        if (b.noKey) "They're marked as soon as it's in." else "Add the key for ${if (n == 1) "its set" else "their sets"} and they're marked at once.",
+                    Tone.NEUTRAL,
+                    action = when { fetching -> "Getting…"; b.fromPythagoras -> "Get answers"; else -> "Add key" },
+                    onAction = { if (!fetching) onGetAnswers() },
+                )
+            }
+            if (b.pointsList.isNotEmpty()) item { SummaryCard(b, onAnalysis) }
             if (toCheck != null) item {
                 Banner(
                     "${plural(b.reviewCount, "sheet")} need${if (b.reviewCount == 1) "s" else ""} a look before the marks are final.",
@@ -431,7 +452,8 @@ private fun ResultRow(b: ExamBundle, s: SheetEntity, onClick: () -> Unit) {
             Text("Roll ${s.roll.ifBlank { "—" }}" + if (b.exam.setCode) " · Set ${s.setCode}" else "", fontSize = 14.sp, color = Muted)
         }
         if (b.needsCheck(s)) Pill(b.flagText(s), Tone.WARN, Modifier.padding(horizontal = 8.dp))
-        Text(b.scoreText(s), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+        if (b.waiting(s)) Pill("No key yet", Tone.NEUTRAL, Modifier.padding(start = 8.dp))
+        else Text(b.scoreText(s), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Ink)
     }
 }
 
@@ -488,7 +510,7 @@ private fun LecturerCard(b: ExamBundle, signedIn: Boolean, uploading: Boolean, o
 
 /** On an exam from Pythagoras: how many results the website has, and sending the rest. */
 @Composable
-private fun PythagorasCard(b: ExamBundle, sending: Boolean, onSend: () -> Unit) {
+private fun PythagorasCard(b: ExamBundle, sending: Boolean, onSend: () -> Unit, fetching: Boolean, onGetAnswers: () -> Unit) {
     val ready = b.toUpload.size
     val site = b.exam.pyServer?.let { com.omrscanner.app.data.pythagoras.host(it) } ?: "the website"
     AppCard(padding = 16.dp) {
@@ -500,6 +522,7 @@ private fun PythagorasCard(b: ExamBundle, sending: Boolean, onSend: () -> Unit) 
                 Text("Pythagoras · ${b.exam.pyExamCode}", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     when {
+                        b.noKey -> "The answers aren't here yet. Get them from $site when you're online; the sheets scanned till then are marked at once."
                         b.sheets.isEmpty() -> "The results go to $site, to the students' result page."
                         ready == 0 && b.reviewCount == 0 -> "All ${plural(b.uploadedCount, "result")} sent."
                         ready == 0 -> "${b.uploadedCount} sent. Check the rest first."
@@ -509,11 +532,15 @@ private fun PythagorasCard(b: ExamBundle, sending: Boolean, onSend: () -> Unit) 
                 )
             }
         }
+        if (b.noKey) SecondaryButton(
+            if (fetching) "Getting the answers…" else "Get the answers", onGetAnswers,
+            Modifier.fillMaxWidth().padding(top = 12.dp), enabled = !fetching, icon = Icons.Outlined.CloudDownload, color = Brand,
+        )
         if (ready > 0) SecondaryButton(
             if (sending) "Sending…" else "Send ${plural(ready, "result")}", onSend,
             Modifier.fillMaxWidth().padding(top = 12.dp), enabled = !sending, icon = Icons.Outlined.CloudUpload, color = Brand,
         )
-        if (b.sheets.isNotEmpty()) Text(
+        if (b.sheets.isNotEmpty() && !b.noKey) Text(
             "Students see them at $site/result once the exam's results are published on the website.",
             fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 10.dp),
         )

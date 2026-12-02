@@ -9,10 +9,14 @@ import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import java.io.File
 
-/** Draws the printable answer sheet — to a PDF for printing, or to a bitmap for the in-app preview. */
+/**
+ * Draws the printable answer sheet — to a PDF for printing, or to a bitmap for the in-app preview.
+ * The sheet is as tall as its questions need ([SheetLayout.height]); on paper it sits at the top of an
+ * A4 page, and whatever paper is left over is below the bottom corner squares, outside what's read.
+ */
 object SheetPdf {
 
-    /** One A4 page per copy. */
+    /** One A4 page per copy, the sheet at its top. */
     fun write(layout: Layout, copies: Int, file: File) {
         val doc = PdfDocument()
         val s = 595f / SheetLayout.W
@@ -28,13 +32,15 @@ object SheetPdf {
         doc.close()
     }
 
+    /** The sheet alone, [widthPx] wide and as tall as it is (not the whole A4 page). */
     fun preview(layout: Layout, widthPx: Int): Bitmap {
         val s = widthPx / SheetLayout.W
-        val bmp = Bitmap.createBitmap(widthPx, (SheetLayout.H * s).toInt(), Bitmap.Config.ARGB_8888)
+        val sl = SheetLayout(layout)
+        val bmp = Bitmap.createBitmap(widthPx, Math.round(sl.height * s), Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         c.drawColor(Color.WHITE)
         c.scale(s, s)
-        draw(c, SheetLayout(layout))
+        draw(c, sl)
         return bmp
     }
 
@@ -51,9 +57,11 @@ object SheetPdf {
         val digits = if (bn) "০১২৩৪৫৬৭৮৯" else "0123456789"
         fun num(n: Int) = n.toString().map { digits[it - '0'] }.joinToString("")
 
-        // corner markers + orientation mark (the reader depends on these)
-        SheetLayout.markerCenters.forEach { p -> c.drawRect(p.x - 20f, p.y - 20f, p.x + 20f, p.y + 20f, ink) }
+        // corner markers, the orientation mark and the layout code (the reader depends on these)
+        val half = SheetLayout.MARKER / 2
+        sl.markerCenters.forEach { p -> c.drawRect(p.x - half, p.y - half, p.x + half, p.y + half, ink) }
         c.drawRect(SheetLayout.orientationMark, ink)
+        if (sl.codeCells.isNotEmpty()) SheetCode.cells(l).forEachIndexed { i, filled -> if (filled) c.drawRect(sl.codeCells[i], ink) }
 
         // header
         val inst = l.institution.ifBlank { if (bn) "শিক্ষা প্রতিষ্ঠানের নাম" else "School name" }
@@ -109,7 +117,7 @@ object SheetPdf {
         }
 
         val warn = if (bn) "কোণার কালো চিহ্নের কাছে কিছু লিখবেন না বা দাগ দেবেন না" else "Do not write or mark near the black corner squares."
-        c.drawText(warn, 500f, 1330f, text(14f, Color.rgb(107, 112, 121), align = Paint.Align.CENTER))
+        c.drawText(warn, 500f, sl.warnBaseline, text(14f, Color.rgb(107, 112, 121), align = Paint.Align.CENTER))
     }
 
     private fun min(a: Float, b: Float) = if (a < b) a else b

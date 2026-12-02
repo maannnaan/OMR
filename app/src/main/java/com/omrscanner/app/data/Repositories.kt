@@ -139,29 +139,52 @@ class ExamRepository(private val db: AppDatabase, private val files: FileStore) 
      * list and the marking. Bringing in an exam that's already here updates it instead of making a second
      * one: new keys, marking and students, and every sheet to be sent again, since its marks may have changed.
      */
-    suspend fun importPythagoras(px: PythagorasExam): Long {
+    /** What bringing in a Pythagoras exam did: the exam, and how many of its scanned sheets it marked that had waited for answers. */
+    data class Imported(val id: Long, val newlyMarked: Int)
+
+    /**
+     * Sets up an exam from a Pythagoras exam, or — with [into] — brings a Pythagoras exam's answers into an
+     * exam already on this phone (one made here, whose sheets may be scanned already). An exam that's here for
+     * that Exam ID already is updated rather than made twice. Its sheets must have been read on the website's
+     * sheet; then they're all marked with the new answers at once.
+     */
+    suspend fun importPythagoras(px: PythagorasExam, into: Long? = null): Imported {
         val e = px.exam
-        val old = dao.examForPythagoras(e.pyServer.orEmpty(), e.pyExamCode.orEmpty())
+        val linked = dao.examForPythagoras(e.pyServer.orEmpty(), e.pyExamCode.orEmpty())
+        if (into != null && linked != null && linked.id != into) {
+            throw PythagorasException("Exam ${e.pyExamCode} is already on this phone as “${linked.title}”. Open that exam instead.")
+        }
+        val old = into?.let { dao.exam(it) } ?: linked
         val id: Long
+        val before: Int
         if (old == null) {
             id = dao.insertExam(e)
+            before = 0
         } else {
             id = old.id
-            val scanned = dao.sheetsFor(id).size
-            if (scanned > 0 && !PythagorasImport.sameSheet(old, e)) {
-                throw PythagorasException("${plural(scanned)} already scanned for exam ${e.pyExamCode} on a different sheet (${old.questions} questions of ${old.options} choices). Delete this exam on the phone first, or keep it as it is.")
-            }
-            dao.updateExam(e.copy(id = id, createdAt = old.createdAt, date = old.date, doubleRule = old.doubleRule, institution = old.institution.ifBlank { e.institution }))
+            before = markable(id)
+            update(PythagorasImport.into(old, e, dao.sheetsFor(id).size))
             dao.clearUploaded(id)
         }
         dao.clearKeys(id)
         dao.upsertKeys(px.keys.map { (set, key) -> AnswerKeyEntity(id, set, KeyCodec.encode(key), e.pyExamCode) })
-        // no class list on the website: an exam imported before keeps its own
+        // no class list on the website: an exam here before keeps its own
         if (px.students.isNotEmpty() || old == null) setRoster(id, px.students.map { (roll, name) -> RosterEntry(roll, name) })
-        return id
+        return Imported(id, markable(id) - before)
     }
 
-    private fun plural(n: Int) = if (n == 1) "1 sheet was" else "$n sheets were"
+    /**
+     * Starts a Pythagoras exam whose answers can't be fetched yet (see [PythagorasImport.waitingExam]). An exam
+     * that's here for that Exam ID already opens as it is.
+     */
+    suspend fun startWaiting(e: ExamEntity): Long = dao.examForPythagoras(e.pyServer.orEmpty(), e.pyExamCode.orEmpty())?.id ?: dao.insertExam(e)
+
+    /** How many of the exam's sheets can be marked: their set has a key with at least one answer. */
+    suspend fun markable(examId: Long): Int {
+        val e = dao.exam(examId) ?: return 0
+        val keyed = dao.keysFor(examId).filter { k -> KeyCodec.decode(k.answers).any { it >= 0 } }.map { it.setCode }.toSet()
+        return dao.sheetsFor(examId).count { (if (e.setCode) it.setCode else NO_SET) in keyed }
+    }
 
     /** Replaces a sheet's reading with a new scan of it: what was read and the photo; nothing approved or sent yet. */
     suspend fun rescan(old: SheetEntity, r: OmrReader.Result): SheetEntity = withContext(Dispatchers.IO) {

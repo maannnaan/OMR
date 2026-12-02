@@ -13,6 +13,12 @@ data class Layout(
     val nameFields: Boolean,
     val institution: String,
     val examName: String,
+    /**
+     * Which sheet design: 2, the short sheet whose box and bottom corner squares sit right below the last
+     * question, is what's printed; 1, the full-page sheet of app 1.2 and before, is only read, so sheets
+     * printed before still scan. The reader tells them apart by the layout code only 2 carries. See [SheetLayout].
+     */
+    val version: Int = SheetLayout.CURRENT_VERSION,
 ) {
     val bangla get() = language == "Bangla"
 

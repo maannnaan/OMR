@@ -24,11 +24,13 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -50,6 +52,7 @@ import com.omrscanner.app.data.db.ExamEntity
 import com.omrscanner.app.omr.KeyCodec
 import com.omrscanner.app.omr.Layout
 import com.omrscanner.app.omr.SheetLayout
+import com.omrscanner.app.omr.NO_SET
 import com.omrscanner.app.omr.SheetPdf
 import com.omrscanner.app.omr.labelsFor
 import com.omrscanner.app.omr.layout
@@ -98,11 +101,33 @@ fun AnswerKeyScreen(vm: AppViewModel, nav: NavController, id: Long) {
     val gaps = b.sets.filter { set -> keyOf(set)?.any { it < 0 } ?: true }
     val next = gaps.firstOrNull { it != cur }
     val curDone = cur != null && cur !in gaps
+    var fetching by remember { mutableStateOf(false) }
+
+    // Sheets scanned before the key are marked as it's filled in: leaving, say how many it marked.
+    fun waitingNow(): Int {
+        val any = b.sets.any { set -> keyOf(set)?.any { it >= 0 } == true }
+        return b.sheets.count { s -> !any || (keyOf(if (b.exam.setCode) s.setCode else NO_SET)?.none { it >= 0 } ?: false) }
+    }
+    val waitingAtStart = remember { b.waitingCount }
+    val waiting by rememberUpdatedState(waitingNow())
+    DisposableEffect(Unit) {
+        onDispose { (waitingAtStart - waiting).takeIf { it > 0 }?.let { vm.toast("${plural(it, "sheet")} marked with the new key") } }
+    }
 
     AnswerKeyContent(
         b, cur, cur?.let { keyOf(it) },
         isDone = { it !in gaps },
         bankAvailable = vm.bankAvailable && !b.fromLecturer && !b.fromPythagoras,
+        pythagoras = when {
+            b.fromLecturer -> null
+            fetching -> "Getting the answers…"
+            b.fromPythagoras && !b.noKey -> "Get them again from Pythagoras"
+            else -> "Get the answers from Pythagoras"
+        },
+        onPythagoras = {
+            if (b.fromPythagoras) { if (!fetching) { fetching = true; vm.getPythagorasAnswers(b) { fetching = false } } }
+            else nav.navigate(Routes.pythagorasInto(id))
+        },
         doneLabel = if (curDone && next != null) "Next: set $next" else "Done",
         onBack = { nav.popBackStack() },
         onSelect = { selected = it },
@@ -129,10 +154,15 @@ fun AnswerKeyScreen(vm: AppViewModel, nav: NavController, id: Long) {
     }
 }
 
+/**
+ * The answer key, set by set: tapped in, copied from a question bank, or brought from Pythagoras ([pythagoras]
+ * is that card's title, or null for none). Sheets scanned before it are marked as it comes.
+ */
 @Composable
 fun AnswerKeyContent(
     b: ExamBundle, cur: String?, key: IntArray?, isDone: (String) -> Boolean, bankAvailable: Boolean, doneLabel: String,
     onBack: () -> Unit, onSelect: (String) -> Unit, onAnswer: (q: Int, option: Int) -> Unit, onAddSet: () -> Unit, onBank: () -> Unit, onDone: () -> Unit,
+    pythagoras: String? = null, onPythagoras: () -> Unit = {},
 ) {
     val labels = b.layout.optionLabels()
     val answered = key?.count { it >= 0 } ?: 0
@@ -140,6 +170,25 @@ fun AnswerKeyContent(
     val gap = if (b.exam.options <= 5) 10.dp else 6.dp
 
     Screen(title = "Answer key", subtitle = b.exam.title, onBack = onBack, bottom = { PrimaryButton(doneLabel, onDone) }) {
+        if (b.waitingCount > 0) item {
+            Banner("${plural(b.waitingCount, "scanned sheet")} wait${if (b.waitingCount == 1) "s" else ""} for this key. They're marked as it's filled in.", Tone.NEUTRAL)
+        }
+        if (pythagoras != null) item {
+            AppCard(onClick = onPythagoras) {
+                Row(Modifier.heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.CloudDownload, contentDescription = null, tint = Brand)
+                    Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                        Text(pythagoras, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+                        Text(
+                            if (b.fromPythagoras) "Exam ${b.exam.pyExamCode}: every set's answers, its marking and students"
+                            else "By the exam's Sync QR or Exam ID: every set's answers, its marking and students",
+                            fontSize = 14.sp, color = Muted,
+                        )
+                    }
+                    Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = Muted)
+                }
+            }
+        }
         if (bankAvailable) item {
             AppCard(onClick = onBank) {
                 Row(Modifier.heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -215,7 +264,7 @@ fun BankScreen(vm: AppViewModel, nav: NavController, id: Long) {
                     ) {
                         if (busy == null) {
                             busy = p.id
-                            vm.fetchPaper(b.exam, p) { n -> busy = null; vm.toast("Copied ${plural(n, "set")} from ${p.code}"); nav.popBackStack() }
+                            vm.fetchPaper(b.exam, p) { n, marked -> busy = null; vm.toast("Copied ${plural(n, "set")} from ${p.code}" + if (marked > 0) " · ${plural(marked, "sheet")} marked" else ""); nav.popBackStack() }
                         }
                     }
                 }
@@ -252,12 +301,15 @@ fun rememberSheetPreview(layout: Layout, widthPx: Int = 900): ImageBitmap? {
     return image
 }
 
-/** A page of A4 on a grey tray, with the sheet on it once it's drawn. */
+/**
+ * A page of A4 on a grey tray, with the sheet at its top once it's drawn — as it prints: the sheet is as
+ * tall as its questions need, and the rest of the page is blank, below the bottom corner squares.
+ */
 @Composable
 fun SheetPicture(image: ImageBitmap?, widthFraction: Float = 0.78f) {
     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(InsetBg).padding(vertical = 20.dp), contentAlignment = Alignment.Center) {
-        Box(Modifier.fillMaxWidth(widthFraction).aspectRatio(1000f / 1414f).shadow(3.dp).background(Color.White)) {
-            image?.let { Image(it, contentDescription = "How the OMR sheet looks", modifier = Modifier.fillMaxSize()) }
+        Box(Modifier.fillMaxWidth(widthFraction).aspectRatio(SheetLayout.W / SheetLayout.H).shadow(3.dp).background(Color.White)) {
+            image?.let { Image(it, contentDescription = "How the OMR sheet looks", modifier = Modifier.fillMaxWidth().aspectRatio(it.width.toFloat() / it.height)) }
         }
     }
 }
@@ -283,9 +335,11 @@ fun PrintContent(b: ExamBundle, preview: ImageBitmap?, onBack: () -> Unit, onCha
     val e = b.exam
     val locked = b.sheets.isNotEmpty()
     // a Lecturer.bd paper decides how many questions there are, each with its 4 choices; a Pythagoras exam
-    // decides its whole sheet, which the website prints too, so the two stay the same sheet
-    val byPaper = b.fromLecturer || b.fromPythagoras
-    val byWebsite = b.fromPythagoras
+    // decides its whole sheet, which the website prints too, so the two stay the same sheet. One started
+    // before its answers came had its sheet guessed: until they come or a sheet is scanned, it can be put right.
+    val guessed = b.fromPythagoras && b.noKey && b.sheets.isEmpty()
+    val byPaper = b.fromLecturer || (b.fromPythagoras && !guessed)
+    val byWebsite = b.fromPythagoras && !guessed
     val labels = e.layout().optionLabels()
     fun fits(x: ExamEntity) = SheetLayout.fits(x.layout())
 
@@ -300,9 +354,11 @@ fun PrintContent(b: ExamBundle, preview: ImageBitmap?, onBack: () -> Unit, onCha
     ) {
         item { SheetPicture(preview) }
         item {
+            val short = SheetLayout(e.layout()).height < SheetLayout.H
             Hint(
                 (if (b.openRoll) "One A4 OMR sheet; set how many copies in the print dialog." else "One A4 OMR sheet for each of the ${plural(b.total, "student")}.") +
-                    " Print at actual size (100%), not “fit to page”.",
+                    " Print at actual size (100%), not “fit to page”." +
+                    if (short) " The scanner reads only between the corner squares, so the blank paper below them can be cut off." else "",
             )
         }
         if (locked) item { Banner("Sheets were scanned on this layout, so its questions, choices, roll, set code and name lines stay as they are.", Tone.NEUTRAL) }

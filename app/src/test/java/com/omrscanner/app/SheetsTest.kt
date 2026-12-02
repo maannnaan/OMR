@@ -1,13 +1,19 @@
 package com.omrscanner.app
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
 import com.android.resources.Density
 import com.omrscanner.app.omr.Layout
+import com.omrscanner.app.omr.SheetCode
 import com.omrscanner.app.omr.SheetLayout
 import com.omrscanner.app.omr.SheetPdf
 import org.junit.Assert.assertEquals
@@ -28,8 +34,12 @@ class SheetsTest {
         maxPercentDifference = 0.5,
     )
 
+    /** The page as it prints: the sheet at the top of the A4 page, as tall as its questions need. */
     private fun sheet(name: String, layout: Layout) = paparazzi.snapshot(name) {
-        Image(SheetPdf.preview(layout, 1240).asImageBitmap(), contentDescription = null, modifier = Modifier.fillMaxSize())
+        val bmp = SheetPdf.preview(layout, 1240)
+        Box(Modifier.fillMaxSize().background(Color.White)) {
+            Image(bmp.asImageBitmap(), contentDescription = null, modifier = Modifier.fillMaxWidth().aspectRatio(bmp.width.toFloat() / bmp.height))
+        }
     }
 
     @Test fun english() = sheet("sheet-english-30", Layout(30, 4, "ABC", "English", 3, true, true, "Dhaka Ideal School", "Physics · Chapter 3 test"))
@@ -39,6 +49,67 @@ class SheetsTest {
     @Test fun hundred() = sheet("sheet-english-100", Layout(100, 4, "ABC", "English", 3, false, true, "Dhaka Ideal School", "General knowledge · 100 questions"))
 
     @Test fun fiveChoices() = sheet("sheet-english-60x5", Layout(60, 5, "ABC", "English", 3, true, true, "Dhaka Ideal School", "English · 60 questions, 5 choices"))
+
+    @Test fun shortQuiz() = sheet("sheet-quiz-12", Layout(12, 4, "123", "English", 0, false, false, "Dhaka Ideal School", "Class test"))
+
+    /**
+     * A short exam's sheet ends right below its last row: the box, the warning line, then the bottom corner
+     * squares. The rest of the A4 page is outside the squares. A long exam still fills the page, and the old
+     * full-page design (read, no longer printed) is A4-tall whatever its questions.
+     */
+    @Test fun aShortSheetEndsBelowItsLastRow() {
+        val l = Layout(30, 4, "ABC", "English", 3, true, true, "", "")
+        val sl = SheetLayout(l)
+        assertEquals(848f, sl.height, 0.01f)
+        val lastRowBottom = sl.answerBubble(9, 0).y + sl.bubbleR
+        assertTrue("the box closes right below the last row", sl.contentBottom - lastRowBottom in 8f..30f)
+        assertEquals(sl.contentBottom, sl.answersRect.bottom, 0f)
+        assertEquals(listOf(50f to 50f, 950f to 50f, 950f to 798f, 50f to 798f), sl.markerCenters.map { it.x to it.y })
+        assertEquals(SheetLayout.H, SheetLayout(l.copy(questions = 100)).height, 0.5f)
+        assertEquals(SheetLayout.H, SheetLayout(l.copy(version = 1)).height, 0f)
+        assertEquals(1364f, SheetLayout(l.copy(version = 1)).markerCenters[2].y, 0f)
+    }
+
+    /**
+     * On every sheet that can be printed, everything the reader samples lies well inside the four corner
+     * squares, and the white around each square (20 units) and between the code's squares stays clear.
+     */
+    @Test fun everySheetKeepsItsBubblesInsideItsCornerSquares() {
+        var sheets = 0
+        for (q in 1..100) for (o in 2..6) for (roll in 0..8) for (set in listOf(false, true)) for (names in listOf(false, true)) {
+            val l = Layout(q, o, "ABC", "English", roll, set, names, "", "")
+            if (!SheetLayout.fits(l)) continue
+            val sl = SheetLayout(l); sheets++
+            val m = sl.markerCenters
+            // inside the frame of the squares' centres, and clear of each square and the 20 units of white round it
+            fun clear(x: Float, y: Float, r: Float) = x - r >= m[0].x && x + r <= m[1].x && y - r >= m[0].y && y + r <= m[2].y &&
+                m.none { c -> x + r > c.x - 40f && x - r < c.x + 40f && y + r > c.y - 40f && y - r < c.y + 40f }
+            for (qq in 0 until q) for (oo in 0 until o) { val b = sl.answerBubble(qq, oo); assertTrue("$l Q${qq + 1}", clear(b.x, b.y, sl.bubbleR)) }
+            for (p in sl.panels) for (c in 0 until p.cols) for (d in 0..9) { val b = sl.idBubble(p, c, d); assertTrue("$l ${p.title}", clear(b.x, b.y, sl.idBubbleR)) }
+            val code = sl.codeCells
+            assertTrue("$l code clear of the squares", code.first().left >= m[3].x + 40f && code.last().right <= m[2].x - 40f)
+            assertTrue("$l code clear of the warning line", code.first().top >= sl.warnBaseline + 20f)
+            assertTrue("$l the sheet fits on A4", sl.height <= SheetLayout.H)
+        }
+        assertTrue(sheets > 4000)
+    }
+
+    /** The layout code reads back as exactly the layout it was printed for, and one wrong square never passes for another layout. */
+    @Test fun theLayoutCodeReadsBackAndCatchesAMisreadSquare() {
+        val seen = HashMap<String, Layout>()
+        for (q in 1..100) for (o in 2..6) for (roll in 0..8) for (set in listOf(false, true)) for (names in listOf(false, true)) {
+            val l = Layout(q, o, "ABC", "English", roll, set, names, "", "")
+            val cells = SheetCode.cells(l)
+            assertEquals(SheetCode.CELLS, cells.size)
+            val read = SheetCode.read(cells)
+            assertTrue("$l", read != null && SheetCode.matches(read, l))
+            assertEquals("two layouts share a code", null, seen.put(cells.joinToString("") { if (it) "1" else "0" }, l))
+            for (i in cells.indices) {
+                val one = cells.copyOf().also { it[i] = !it[i] }
+                assertEquals("$l with square $i misread", null, SheetCode.read(one))
+            }
+        }
+    }
 
     /** More questions, choices or roll digits shrink the bubbles; a sheet is refused only below a size that still scans well. */
     @Test fun sheetsKeepTheirBubblesBigEnough() {

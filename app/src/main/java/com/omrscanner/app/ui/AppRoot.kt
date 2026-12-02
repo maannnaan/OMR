@@ -45,6 +45,8 @@ object Routes {
     const val LECTURER_PAPERS = "lecturer/papers"
     const val PYTHAGORAS = "pythagoras"
     const val DOCS = "docs"
+    /** A Pythagoras exam's answers brought into an exam already on the phone. */
+    fun pythagorasInto(id: Long) = "pythagoras?into=$id"
     fun exam(id: Long) = "exam/$id"
     fun key(id: Long) = "exam/$id/key"
     fun bank(id: Long) = "exam/$id/key/bank"
@@ -74,7 +76,9 @@ fun AppRoot() {
             composable(Routes.SETTINGS) { SettingsScreen(vm, nav) }
             composable(Routes.NEW_EXAM) { NewExamScreen(vm, nav) }
             composable(Routes.LECTURER_PAPERS) { LecturerPapersScreen(vm, nav) }
-            composable(Routes.PYTHAGORAS) { PythagorasScreen(vm, nav) }
+            composable("pythagoras?into={into}", listOf(navArgument("into") { type = NavType.LongType; defaultValue = -1L })) {
+                PythagorasScreen(vm, nav, it.arguments!!.getLong("into").takeIf { id -> id >= 0 })
+            }
             exam("") { ExamScreen(vm, nav, it) }
             exam("/key") { AnswerKeyScreen(vm, nav, it) }
             exam("/key/bank") { BankScreen(vm, nav, it) }

@@ -137,6 +137,46 @@ class ScreensTest {
         ReviewContent(weekly, s, weekly.marks(s), "Sheet 3 of 20", none, none, none, none, none, none, { _, _ -> }, none, none, none)
     }
 
+    // ── scanning before the answer key is in ────────────────
+
+    private val waiting = Samples.bundle(7, "Chemistry class test", 28, listOf("101", "102"), keyed = false, scanned = 9)
+    private val pyWaiting = Samples.bundle(8, "Exam PHY-W13", 0, listOf("001", "002"), keyed = false, scanned = 6, pythagoras = "PHY-W13")
+
+    /** Sheets scanned first: kept, each saying it waits for the key; the key step and a banner say what marks them. */
+    @Test fun examWaitingForTheKey() = shot("3-exam-waiting-for-key") { ExamContent(waiting, false, false, none, none, none, none, none, {}, none, none, none, none) }
+
+    /** A Pythagoras exam started without its answers (no internet): it gets them from the website later. */
+    @Test fun pythagorasExamWaitingForItsAnswers() = shot("3-exam-pythagoras-waiting") {
+        ExamContent(pyWaiting, false, false, none, none, none, none, none, {}, none, none, none, none)
+    }
+
+    @Test fun answerKeyWithSheetsWaiting() = shot("4-answer-key-waiting") {
+        AnswerKeyContent(
+            waiting, "101", KeyCodec.blank(30), isDone = { false }, bankAvailable = false, doneLabel = "Done", onBack = none, onSelect = {},
+            onAnswer = { _, _ -> }, onAddSet = none, onBank = none, onDone = none, pythagoras = "Get the answers from Pythagoras",
+        )
+    }
+
+    @Test fun fromPythagorasOffline() = shot("2-from-pythagoras-offline") {
+        PythagorasContent(
+            "pythagoras.bd", "PHY-W13", "9f3a71c2b8e4", false, "Can't reach pythagoras.bd. Check the internet connection and the website address.",
+            {}, {}, {}, none, none, none,
+            later = com.omrscanner.app.ui.exams.LaterForm("30", "4", false, null, {}, {}, {}, none),
+        )
+    }
+
+    @Test fun answersFromPythagorasIntoAnExam() = shot("2-answers-from-pythagoras") {
+        PythagorasContent("pythagoras.bd", "", "", false, null, {}, {}, {}, none, none, none, into = "Chemistry class test")
+    }
+
+    @Test fun scanSavedBeforeTheKey() = shot("6-scan-saved") {
+        val corners = listOf(Offset(170f, 380f), Offset(915f, 360f), Offset(950f, 1440f), Offset(140f, 1465f))
+        ScanOverlay(
+            "Chemistry class test", "10 of 28 scanned · no answer key yet", "Done! Put the next sheet", Color(0xFF4ADE80), corners, Size(1080, 1920),
+            ScanResultUi("Nusrat Jahan", "Roll 004 · Set 102", "Saved", null, waiting = true), true, none, none,
+        ) { Camera() }
+    }
+
     @Test fun analysis() = shot("8-analysis") { AnalysisContent(math, none) }
 
     @Test fun examSettings() = shot("9-exam-settings") { ExamSettingsContent(physics, none, {}, none, none) }
