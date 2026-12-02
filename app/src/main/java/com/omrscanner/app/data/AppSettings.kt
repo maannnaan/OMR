@@ -5,6 +5,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.omrscanner.app.data.lecturer.LECTURER_URL
+import com.omrscanner.app.data.pythagoras.PYTHAGORAS_URL
+import com.omrscanner.app.data.pythagoras.normalizeServer
 
 /** App-wide settings, persisted in SharedPreferences and observable from Compose. */
 class AppSettings(context: Context) {
@@ -35,6 +37,13 @@ class AppSettings(context: Context) {
         _lecturerToken = ""; _lecturerName = ""
         auth.edit().clear().apply()
     }
+
+    private var _pythagorasUrl by mutableStateOf(prefs.getString(K_PURL, PYTHAGORAS_URL) ?: PYTHAGORAS_URL)
+
+    /** The Pythagoras website an Exam ID typed in is looked up on. A Sync QR carries its own and sets this too. */
+    var pythagorasUrl: String
+        get() = _pythagorasUrl
+        set(v) { _pythagorasUrl = normalizeServer(v).ifEmpty { PYTHAGORAS_URL }; prefs.edit().putString(K_PURL, _pythagorasUrl).apply() }
 
     private var _autoCapture by mutableStateOf(prefs.getBoolean(K_AUTO, true))
     private var _maxTilt by mutableStateOf(prefs.getInt(K_TILT, 25))
@@ -73,6 +82,7 @@ class AppSettings(context: Context) {
         const val K_SCHOOL = "school"
         const val K_BANK = "bank_url"
         const val K_LURL = "lecturer_url"
+        const val K_PURL = "pythagoras_url"
         const val K_TOKEN = "token"
         const val K_NAME = "name"
     }

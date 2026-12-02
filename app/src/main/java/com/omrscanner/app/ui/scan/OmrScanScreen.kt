@@ -82,6 +82,7 @@ import com.omrscanner.app.ui.AppViewModel
 import com.omrscanner.app.ui.components.PrimaryButton
 import com.omrscanner.app.ui.components.plural
 import com.omrscanner.app.ui.exams.rememberBundle
+import com.omrscanner.app.ui.exams.scannedText
 import com.omrscanner.app.ui.theme.Ink
 import com.omrscanner.app.ui.theme.Muted
 import com.omrscanner.app.ui.theme.Warn
@@ -171,9 +172,15 @@ private class ScanEngine {
 /** What the scan screen says about the sheet it just read. */
 data class ScanResultUi(val name: String, val detail: String, val score: String, val flag: String?)
 
+/**
+ * The camera for an exam's sheets. With [replace], it reads that one sheet again: the new reading takes the
+ * old one's place, and the screen closes.
+ */
 @Composable
-fun OmrScanScreen(vm: AppViewModel, nav: NavController, examId: Long) {
+fun OmrScanScreen(vm: AppViewModel, nav: NavController, examId: Long, replace: Long? = null) {
     val b = rememberBundle(vm, examId) ?: return
+    val old = replace?.let { id -> b.sheets.firstOrNull { it.id == id } }
+    var replaced by remember { mutableStateOf(false) }
     val ctx = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
@@ -192,16 +199,21 @@ fun OmrScanScreen(vm: AppViewModel, nav: NavController, examId: Long) {
     engine.eraseRatio = vm.settings.erasePct / 100.0
     engine.onRead = { r ->
         scope.launch {
-            val saved = vm.saveScan(examId, r)
+            if (replace != null && (old == null || replaced)) return@launch   // one read replaces the sheet, then the screen closes
+            val saved = if (old != null) vm.rescan(old, r).also { replaced = true } else vm.saveScan(examId, r)
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             val bb = bundle
             val student = bb.student(saved.roll)
-            val score = Grading.score(r.marks, bb.key(saved.setCode))
             val twoAnswers = Grading.doubles(r.marks)
+            if (old != null) {
+                vm.toast("Scanned again: ${bb.scoreText(bb.points(r.marks, bb.key(saved.setCode)))}")
+                nav.popBackStack()
+                return@launch
+            }
             last = ScanResultUi(
-                name = student?.name ?: "Unknown student",
+                name = student?.name?.ifBlank { "Roll ${student.roll}" } ?: "Unknown student",
                 detail = "Roll ${saved.roll}" + if (bb.exam.setCode) " · Set ${saved.setCode}" else "",
-                score = score?.let { "$it/${bb.n}" } ?: "—",
+                score = bb.scoreText(bb.points(r.marks, bb.key(saved.setCode))),
                 flag = when {
                     bb.exam.rollDigits > 0 && student == null -> "Check the roll later"
                     bb.exam.setCode && bb.key(saved.setCode) == null -> "Check the set later"
@@ -246,8 +258,8 @@ fun OmrScanScreen(vm: AppViewModel, nav: NavController, examId: Long) {
     }
 
     ScanOverlay(
-        title = b.exam.title,
-        count = "${b.sheets.size} of ${b.total} scanned",
+        title = if (old != null) "Scan again: ${b.nameOf(old)}" else b.exam.title,
+        count = if (old != null) "Its new reading replaces the old one" else b.scannedText(),
         status = engine.status, color = engine.color, corners = engine.corners, frame = engine.frame,
         result = last, sheetFound = engine.corners != null,
         onClose = { nav.popBackStack() },

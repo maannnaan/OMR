@@ -27,6 +27,7 @@ import com.omrscanner.app.ui.exams.ExamsScreen
 import com.omrscanner.app.ui.exams.LecturerPapersScreen
 import com.omrscanner.app.ui.exams.NewExamScreen
 import com.omrscanner.app.ui.exams.PrintScreen
+import com.omrscanner.app.ui.exams.PythagorasScreen
 import com.omrscanner.app.ui.exams.ReviewScreen
 import com.omrscanner.app.ui.exams.StudentsScreen
 import com.omrscanner.app.ui.scan.OmrScanScreen
@@ -42,12 +43,15 @@ object Routes {
     const val SETTINGS = "settings"
     const val NEW_EXAM = "exam/new"
     const val LECTURER_PAPERS = "lecturer/papers"
+    const val PYTHAGORAS = "pythagoras"
     const val DOCS = "docs"
     fun exam(id: Long) = "exam/$id"
     fun key(id: Long) = "exam/$id/key"
     fun bank(id: Long) = "exam/$id/key/bank"
     fun print(id: Long) = "exam/$id/print"
     fun scan(id: Long) = "exam/$id/scan"
+    /** The scanner for one sheet again: its next read replaces [sheet]'s. */
+    fun rescan(id: Long, sheet: Long) = "exam/$id/scan?replace=$sheet"
     fun review(id: Long, sheet: Long) = "exam/$id/review/$sheet"
     fun examSettings(id: Long) = "exam/$id/settings"
     fun students(id: Long) = "exam/$id/students"
@@ -70,11 +74,15 @@ fun AppRoot() {
             composable(Routes.SETTINGS) { SettingsScreen(vm, nav) }
             composable(Routes.NEW_EXAM) { NewExamScreen(vm, nav) }
             composable(Routes.LECTURER_PAPERS) { LecturerPapersScreen(vm, nav) }
+            composable(Routes.PYTHAGORAS) { PythagorasScreen(vm, nav) }
             exam("") { ExamScreen(vm, nav, it) }
             exam("/key") { AnswerKeyScreen(vm, nav, it) }
             exam("/key/bank") { BankScreen(vm, nav, it) }
             exam("/print") { PrintScreen(vm, nav, it) }
-            exam("/scan") { OmrScanScreen(vm, nav, it) }
+            composable(
+                "exam/{id}/scan?replace={replace}",
+                listOf(navArgument("id") { type = NavType.LongType }, navArgument("replace") { type = NavType.LongType; defaultValue = -1L }),
+            ) { OmrScanScreen(vm, nav, it.arguments!!.getLong("id"), it.arguments!!.getLong("replace").takeIf { r -> r >= 0 }) }
             exam("/settings") { ExamSettingsScreen(vm, nav, it) }
             exam("/students") { StudentsScreen(vm, nav, it) }
             exam("/analysis") { AnalysisScreen(vm, nav, it) }

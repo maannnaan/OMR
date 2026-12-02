@@ -16,6 +16,10 @@ import com.omrscanner.app.data.db.ExamEntity
 import com.omrscanner.app.data.db.SheetEntity
 import com.omrscanner.app.data.lecturer.LecturerException
 import com.omrscanner.app.data.lecturer.UploadSheet
+import com.omrscanner.app.data.pythagoras.PythagorasImport
+import com.omrscanner.app.data.pythagoras.SyncLink
+import com.omrscanner.app.data.pythagoras.host
+import com.omrscanner.app.ui.components.plural
 import com.omrscanner.app.docs.PageSize
 import com.omrscanner.app.docs.PdfExporter
 import com.omrscanner.app.docs.PdfQuality
@@ -157,6 +161,53 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ── Pythagoras ──────────────────────────────────────────
+    /**
+     * Sets up an exam from a Pythagoras exam (its answer keys, marking, class list and sheet), or brings an
+     * exam imported before up to date. The website becomes the one an Exam ID is looked up on next time.
+     */
+    fun importPythagoras(link: SyncLink, opened: (Long) -> Unit, failed: (String) -> Unit) = viewModelScope.launch {
+        try {
+            val bundle = withContext(Dispatchers.IO) { c.pythagoras.keys(link) }
+            val px = PythagorasImport.exam(bundle, link, settings.schoolName, SimpleDateFormat("MMM d", Locale.getDefault()).format(Date()))
+            val id = c.exams.importPythagoras(px)
+            settings.pythagorasUrl = link.server
+            opened(id)
+        } catch (e: Exception) {
+            failed(e.message ?: "Couldn't get the exam from Pythagoras")
+        }
+    }
+
+    /**
+     * Sends the exam's checked sheets that the website doesn't have yet, then says what happened. The website
+     * keeps one result per set code and roll, so a sheet sent again replaces its earlier result.
+     */
+    fun sendToPythagoras(b: ExamBundle, done: (String?) -> Unit) = viewModelScope.launch {
+        val e = b.exam
+        val server = e.pyServer; val code = e.pyExamCode; val token = e.pyToken
+        if (server == null || code == null || token == null) return@launch done(null)
+        val ready = b.toUpload.mapNotNull { s -> b.resultRow(s)?.let { s to it } }
+        if (ready.isEmpty()) { toast("Nothing new to send"); return@launch done(null) }
+        var sent = 0
+        try {
+            ready.chunked(500).forEach { batch ->
+                withContext(Dispatchers.IO) { c.pythagoras.sendResults(server, code, token, batch.map { it.second }) }
+                c.exams.markUploaded(batch.map { it.first.id }, System.currentTimeMillis())
+                sent += batch.size
+            }
+            done(
+                "${plural(sent, "result")} sent to ${host(server)}.\n\n" +
+                    "Students see theirs at ${host(server)}/result with the Exam ID $code, their set code and roll, once the exam's results are published on the website.",
+            )
+        } catch (ex: Exception) {
+            toast(ex.message ?: "Couldn't send the results")
+            done(if (sent > 0) "$sent results were sent before the connection failed. Send again for the rest." else null)
+        }
+    }
+
+    /** A sheet scanned again: its new reading replaces the old one. */
+    suspend fun rescan(old: SheetEntity, r: OmrReader.Result): SheetEntity = c.exams.rescan(old, r)
+
     suspend fun saveScan(examId: Long, r: OmrReader.Result): SheetEntity = c.exams.addScan(examId, r)
     private val sheetWrites = Mutex()
     fun updateSheet(s: SheetEntity) = io { sheetWrites.withLock { c.exams.updateSheet(s) } }
@@ -172,10 +223,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Android's print dialog for the sheets (it can also save them as a PDF). */
-    fun printSheets(activity: android.content.Context, b: ExamBundle) = sheetPdf(b.exam, b.total) { files.print(activity, it, b.exam.title) }
+    fun printSheets(activity: android.content.Context, b: ExamBundle) = sheetPdf(b.exam, b.copies) { files.print(activity, it, b.exam.title) }
 
     /** The sheets as a PDF to send on, e.g. to a print shop. */
-    fun shareSheets(b: ExamBundle) = sheetPdf(b.exam, b.total) { files.share(it, "application/pdf", "Send the OMR sheets") }
+    fun shareSheets(b: ExamBundle) = sheetPdf(b.exam, b.copies) { files.share(it, "application/pdf", "Send the OMR sheets") }
+
+    /** One sheet per student; one page when there's no class list (the print dialog sets how many). */
+    private val ExamBundle.copies get() = if (openRoll) 1 else total
 
     // ── documents ───────────────────────────────────────────
     fun importScan(uris: List<Uri>, idCard: Boolean, intoDoc: Long?, opened: (Long) -> Unit) = io {

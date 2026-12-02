@@ -25,8 +25,8 @@ android {
         applicationId = "com.omrscanner.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 3
-        versionName = "1.2.0"
+        versionCode = 4
+        versionName = "1.3.0"
         vectorDrawables { useSupportLibrary = true }
     }
 
@@ -94,6 +94,8 @@ dependencies {
     implementation(libs.androidx.camera.view)
     implementation(libs.opencv)
     implementation(libs.mlkit.document.scanner)
+    // The Sync QR on a Pythagoras exam: Google's code scanner, from Play services (no camera permission)
+    implementation(libs.code.scanner)
 
     // Question bank API
     implementation(libs.retrofit)
