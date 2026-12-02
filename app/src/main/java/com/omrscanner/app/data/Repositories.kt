@@ -11,6 +11,9 @@ import com.omrscanner.app.data.db.SheetEntity
 import com.omrscanner.app.data.db.StudentEntity
 import com.omrscanner.app.data.lecturer.LecturerPaper
 import com.omrscanner.app.data.lecturer.RosterEntry
+import com.omrscanner.app.data.pythagoras.PythagorasException
+import com.omrscanner.app.data.pythagoras.PythagorasExam
+import com.omrscanner.app.data.pythagoras.PythagorasImport
 import com.omrscanner.app.docs.ImageOps
 import com.omrscanner.app.omr.KeyCodec
 import com.omrscanner.app.omr.MarkCodec
@@ -131,18 +134,60 @@ class ExamRepository(private val db: AppDatabase, private val files: FileStore) 
         dao.exam(id)?.let { applyPaper(it, paper.asPaper()) }
         return id
     }
+    /**
+     * Sets up an exam from a Pythagoras exam: its sheet as the website prints it, every set's key, the class
+     * list and the marking. Bringing in an exam that's already here updates it instead of making a second
+     * one: new keys, marking and students, and every sheet to be sent again, since its marks may have changed.
+     */
+    suspend fun importPythagoras(px: PythagorasExam): Long {
+        val e = px.exam
+        val old = dao.examForPythagoras(e.pyServer.orEmpty(), e.pyExamCode.orEmpty())
+        val id: Long
+        if (old == null) {
+            id = dao.insertExam(e)
+        } else {
+            id = old.id
+            val scanned = dao.sheetsFor(id).size
+            if (scanned > 0 && !PythagorasImport.sameSheet(old, e)) {
+                throw PythagorasException("${plural(scanned)} already scanned for exam ${e.pyExamCode} on a different sheet (${old.questions} questions of ${old.options} choices). Delete this exam on the phone first, or keep it as it is.")
+            }
+            dao.updateExam(e.copy(id = id, createdAt = old.createdAt, date = old.date, doubleRule = old.doubleRule, institution = old.institution.ifBlank { e.institution }))
+            dao.clearUploaded(id)
+        }
+        dao.clearKeys(id)
+        dao.upsertKeys(px.keys.map { (set, key) -> AnswerKeyEntity(id, set, KeyCodec.encode(key), e.pyExamCode) })
+        // no class list on the website: an exam imported before keeps its own
+        if (px.students.isNotEmpty() || old == null) setRoster(id, px.students.map { (roll, name) -> RosterEntry(roll, name) })
+        return id
+    }
+
+    private fun plural(n: Int) = if (n == 1) "1 sheet was" else "$n sheets were"
+
+    /** Replaces a sheet's reading with a new scan of it: what was read and the photo; nothing approved or sent yet. */
+    suspend fun rescan(old: SheetEntity, r: OmrReader.Result): SheetEntity = withContext(Dispatchers.IO) {
+        val path = files.saveJpeg(r.image, "scans", 82)
+        files.delete(old.imagePath)
+        val s = old.copy(
+            rollRead = r.roll, roll = r.roll, setRead = r.set, setCode = r.set, marks = MarkCodec.encode(r.marks),
+            rollAlt = r.rollAlt, setAlt = r.setAlt, tilt = r.tilt, rotation = r.rotation, imagePath = path,
+            approved = false, scannedAt = System.currentTimeMillis(), uploadedAt = null,
+        )
+        dao.updateSheet(s)
+        s
+    }
+
     suspend fun deleteSheet(s: SheetEntity) { files.delete(s.imagePath); dao.deleteSheet(s.id) }
 
-    /** results_<exam>.csv: roll, name, set, score, percent, then one column per question. */
+    /** results_<exam>.csv: roll, name, set, marks, percent, then one column per question. */
     suspend fun exportCsv(b: ExamBundle): File = withContext(Dispatchers.IO) {
         val labels = b.layout.optionLabels()
         val f = files.exportFile("results_${b.exam.title}.csv")
         f.bufferedWriter().use { w ->
             w.write("Roll,Name,Set,Score,Percent," + (1..b.n).joinToString(",") { "Q$it" }); w.newLine()
             b.sheets.sortedBy { it.roll }.forEach { s ->
-                val sc = b.score(s)
+                val sc = b.points(s)
                 val ans = b.marks(s).joinToString(",") { m -> when { m.v >= 0 -> labels.getOrElse(m.v) { "?" }; m.v == -2 -> "*"; else -> "" } }
-                w.write(listOf(s.roll, "\"${b.nameOf(s)}\"", s.setCode, sc?.toString() ?: "", sc?.let { it * 100 / b.n }?.toString() ?: "", ans).joinToString(","))
+                w.write(listOf(s.roll, "\"${b.nameOf(s)}\"", s.setCode, sc?.let { fmtMarks(it) } ?: "", sc?.let { b.percentOf(it).toInt() }?.toString() ?: "", ans).joinToString(","))
                 w.newLine()
             }
         }

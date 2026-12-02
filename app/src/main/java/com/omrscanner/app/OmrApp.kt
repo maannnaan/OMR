@@ -13,6 +13,7 @@ import com.omrscanner.app.data.bank.SampleQuestionBank
 import com.omrscanner.app.data.db.AppDatabase
 import com.omrscanner.app.data.db.ExamEntity
 import com.omrscanner.app.data.lecturer.LecturerApi
+import com.omrscanner.app.data.pythagoras.PythagorasApi
 import org.opencv.android.OpenCVLoader
 
 class OmrApp : Application() {
@@ -33,6 +34,9 @@ class AppContainer(context: Context) {
     val files = FileStore(context)
     val exams = ExamRepository(db, files)
     val docs = DocRepository(db, files)
+
+    /** Pythagoras: any website, since each exam carries its own address and token. */
+    val pythagoras = PythagorasApi()
 
     private var lecturerFor: Pair<String, LecturerApi>? = null
 

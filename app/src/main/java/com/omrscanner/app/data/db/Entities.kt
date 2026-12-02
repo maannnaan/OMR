@@ -26,6 +26,14 @@ data class ExamEntity(
     val createdAt: Long = System.currentTimeMillis(),
     /** The Lecturer.bd question paper this exam was imported from; its results upload there. Null for exams made here. */
     val remotePaperId: String? = null,
+    /** The Pythagoras website this exam came from (its answer keys, and where its results go), its Exam ID, and the
+     *  token from its Sync QR. Null for other exams. */
+    val pyServer: String? = null,
+    val pyExamCode: String? = null,
+    val pyToken: String? = null,
+    /** Marks for a right answer and taken off for a wrong one, as a Pythagoras exam sets them. Null: 1 and 0. */
+    val marksRight: Double? = null,
+    val marksWrong: Double? = null,
 ) {
     companion object {
         /**
@@ -79,7 +87,7 @@ data class SheetEntity(
     val rotation: Int = 0,
     val imagePath: String? = null,
     val scannedAt: Long = System.currentTimeMillis(),
-    /** When this sheet, as it is now, was sent to Lecturer.bd; null if never, or changed since. */
+    /** When this sheet, as it is now, was sent to Lecturer.bd or Pythagoras; null if never, or changed since. */
     val uploadedAt: Long? = null,
 )
 

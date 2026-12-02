@@ -28,6 +28,7 @@ import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Quiz
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
@@ -99,9 +100,12 @@ fun rememberBundle(vm: AppViewModel, id: Long): ExamBundle? {
 /** "30 questions · 28 students · 4 sets" */
 fun ExamBundle.meta(): String = buildList {
     add(plural(n, "question"))
-    add(plural(total, "student"))
+    add(if (openRoll) "no class list" else plural(total, "student"))
     if (exam.setCode) add(plural(sets.size, "set"))
 }.joinToString(" · ")
+
+/** "18 of 28 scanned", or "18 scanned" when there's no class list to count against. */
+fun ExamBundle.scannedText(): String = if (openRoll) "${sheets.size} scanned" else "${sheets.size} of $total scanned"
 
 /** How an exam stands, in a few words: what its card on Home says. */
 fun ExamBundle.status(): Pair<String, Tone> = when {
@@ -110,6 +114,7 @@ fun ExamBundle.status(): Pair<String, Tone> = when {
     reviewCount > 0 -> "${plural(reviewCount, "sheet")} to check" to Tone.WARN
     sheets.isEmpty() -> "Ready to scan" to Tone.NEUTRAL
     fromLecturer && toUpload.isNotEmpty() -> "${toUpload.size} not sent to Lecturer.bd yet" to Tone.WARN
+    fromPythagoras && toUpload.isNotEmpty() -> "${toUpload.size} not sent to Pythagoras yet" to Tone.WARN
     else -> "${plural(sheets.size, "sheet")} scanned · average $average" to Tone.GOOD
 }
 
@@ -150,8 +155,9 @@ private fun ExamCard(b: ExamBundle, onClick: () -> Unit) {
             Box(Modifier.size(10.dp).clip(CircleShape).background(if (tone == Tone.NEUTRAL) Muted else tone.text()))
             Text(status, color = if (tone == Tone.NEUTRAL) Ink else tone.text(), fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f).padding(start = 8.dp))
             if (b.fromLecturer) Pill("Lecturer.bd", Tone.NEUTRAL)
+            if (b.fromPythagoras) Pill("Pythagoras", Tone.NEUTRAL)
         }
-        if (b.sheets.isNotEmpty() && b.total > 0) {
+        if (b.sheets.isNotEmpty() && b.total > 0 && !b.openRoll) {
             Box(Modifier.padding(top = 12.dp).fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(InsetBg)) {
                 Box(Modifier.fillMaxHeight().fillMaxWidth((b.sheets.size.toFloat() / b.total).coerceIn(0f, 1f)).background(Brand))
             }
@@ -167,6 +173,7 @@ fun NewExamScreen(vm: AppViewModel, nav: NavController) {
         signedIn = vm.settings.lecturerSignedIn,
         school = vm.settings.schoolName,
         onBack = { nav.popBackStack() },
+        onPythagoras = { nav.navigate(Routes.PYTHAGORAS) },
         onLecturer = { nav.navigate(if (vm.settings.lecturerSignedIn) Routes.LECTURER_PAPERS else Routes.SETTINGS) },
         onCreate = { title, questions, options, labels, students, sets ->
             vm.createExam(title, questions, options, labels, students, sets) { id -> nav.popBackStack(); nav.navigate(Routes.exam(id)) }
@@ -182,7 +189,7 @@ fun NewExamScreen(vm: AppViewModel, nav: NavController) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun NewExamContent(
-    signedIn: Boolean, school: String, onBack: () -> Unit, onLecturer: () -> Unit,
+    signedIn: Boolean, school: String, onBack: () -> Unit, onPythagoras: () -> Unit, onLecturer: () -> Unit,
     onCreate: (title: String, questions: Int, options: Int, labels: String, students: Int, sets: Int) -> Unit,
     preview: @Composable (Layout) -> ImageBitmap? = { rememberSheetPreview(it, 700) },
 ) {
@@ -215,21 +222,14 @@ fun NewExamContent(
         },
     ) {
         item {
-            AppCard(onClick = onLecturer, padding = 16.dp) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(44.dp).clip(CircleShape).background(BrandSoft), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Outlined.CloudDownload, contentDescription = null, tint = Brand)
-                    }
-                    Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                        Text("From Lecturer.bd", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Ink)
-                        Text(
-                            if (signedIn) "Pick a question paper. Its answer keys and students come with it." else "Sign in first, then pick one of your question papers.",
-                            fontSize = 14.sp, color = Muted,
-                        )
-                    }
-                    Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = Muted)
-                }
-            }
+            SourceCard(Icons.Outlined.QrCodeScanner, "From Pythagoras", "Scan the exam's Sync QR or type its Exam ID. Its answer keys, marks and students come with it, then scanning starts.", onPythagoras)
+        }
+        item {
+            SourceCard(
+                Icons.Outlined.CloudDownload, "From Lecturer.bd",
+                if (signedIn) "Pick a question paper. Its answer keys and students come with it." else "Sign in first, then pick one of your question papers.",
+                onLecturer,
+            )
         }
         item { SectionTitle("Or make one here") }
         item { Field(title, { title = it }, "Exam name", error = titleError) }
@@ -270,6 +270,23 @@ fun NewExamContent(
     }
 }
 
+/** A place to bring an exam in from: an icon, its name, a line on what comes with it. */
+@Composable
+private fun SourceCard(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, detail: String, onClick: () -> Unit) {
+    AppCard(onClick = onClick, padding = 16.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(44.dp).clip(CircleShape).background(BrandSoft), contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = null, tint = Brand)
+            }
+            Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+                Text(detail, fontSize = 14.sp, color = Muted)
+            }
+            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = Muted)
+        }
+    }
+}
+
 /** A heading over a row of choices, with an optional line under it. */
 @Composable
 private fun FormLabel(text: String, hint: String? = null) {
@@ -294,13 +311,19 @@ fun ExamScreen(vm: AppViewModel, nav: NavController, id: Long) {
         onSheet = { nav.navigate(Routes.review(id, it)) },
         onAnalysis = { nav.navigate(Routes.analysis(id)) },
         onShare = { vm.shareResults(b) },
-        onUpload = { if (!uploading) { uploading = true; vm.uploadResults(b) { s -> uploading = false; summary = s } } },
+        onUpload = {
+            if (!uploading) {
+                uploading = true
+                val done = { s: String? -> uploading = false; summary = s }
+                if (b.fromPythagoras) vm.sendToPythagoras(b, done) else vm.uploadResults(b, done)
+            }
+        },
         onSignIn = { nav.navigate(Routes.SETTINGS) },
     )
     summary?.let { text ->
         AlertDialog(
             onDismissRequest = { summary = null },
-            title = { Text("Lecturer.bd") },
+            title = { Text(if (b.fromPythagoras) "Pythagoras" else "Lecturer.bd") },
             text = { Text(text, fontSize = 15.sp) },
             confirmButton = { TextButton(onClick = { summary = null }) { Text("OK", color = Brand, fontWeight = FontWeight.SemiBold) } },
         )
@@ -318,10 +341,12 @@ fun ExamContent(
     val keyDetail = when {
         b.noKey -> "Not added yet"
         b.keyGaps.isNotEmpty() -> if (b.exam.setCode) "${plural(b.keyGaps.size, "set")} not finished" else "${b.keyDone(b.sets.first())} of ${b.n} answered"
+        b.fromPythagoras -> "From Pythagoras · " + if (b.exam.setCode) "all ${plural(b.sets.size, "set")}" else "done"
         b.exam.setCode -> "Done for all ${plural(b.sets.size, "set")}"
         else -> "Done"
     }
-    val scanDetail = if (b.sheets.isEmpty()) "After the exam, scan the filled sheets" else "${b.sheets.size} of ${b.total} scanned"
+    val scanDetail = if (b.sheets.isEmpty()) "After the exam, scan the filled sheets" else b.scannedText()
+    val sheetsDetail = if (b.fromPythagoras) "The same sheet the website prints" else "Make and print one for each student"
     val toCheck = b.sheets.sortedBy { it.scannedAt }.firstOrNull { b.needsCheck(it) }
 
     Screen(
@@ -336,12 +361,13 @@ fun ExamContent(
             AppCard {
                 StepRow(1, "Answer key", keyDetail, if (keyReady) StepState.DONE else StepState.TODO, onKey)
                 RowDivider()
-                StepRow(2, "OMR sheets", "Make and print one for each student", StepState.PLAIN, onPrint)
+                StepRow(2, "OMR sheets", sheetsDetail, StepState.PLAIN, onPrint)
                 RowDivider()
-                StepRow(3, "Scan", scanDetail, if (b.sheets.isNotEmpty() && b.left == 0) StepState.DONE else StepState.PLAIN, onScan)
+                StepRow(3, "Scan", scanDetail, if (b.sheets.isNotEmpty() && !b.openRoll && b.left == 0) StepState.DONE else StepState.PLAIN, onScan)
             }
         }
         if (b.fromLecturer) item { LecturerCard(b, signedIn, uploading, onUpload, onSignIn) }
+        if (b.fromPythagoras) item { PythagorasCard(b, uploading, onUpload) }
 
         item { SectionTitle("Results", action = if (b.sheets.isNotEmpty()) "Share" else null, onAction = onShare) }
         if (b.sheets.isEmpty()) {
@@ -362,12 +388,12 @@ fun ExamContent(
 
 @Composable
 private fun SummaryCard(b: ExamBundle, onAnalysis: () -> Unit) {
-    val scores = b.scores
+    val marks = b.pointsList
     AppCard {
         Row(Modifier.fillMaxWidth().padding(vertical = 16.dp)) {
             Stat(b.average, "Average", Modifier.weight(1f))
-            Stat(scores.maxOrNull()?.let { "$it/${b.n}" } ?: "—", "Highest", Modifier.weight(1f))
-            Stat(scores.minOrNull()?.let { "$it/${b.n}" } ?: "—", "Lowest", Modifier.weight(1f))
+            Stat(b.scoreText(marks.maxOrNull()).takeIf { marks.isNotEmpty() } ?: "—", "Highest", Modifier.weight(1f))
+            Stat(b.scoreText(marks.minOrNull()).takeIf { marks.isNotEmpty() } ?: "—", "Lowest", Modifier.weight(1f))
         }
         RowDivider(0.dp)
         SettingRow("Question analysis", "Which questions were hardest", onAnalysis)
@@ -405,7 +431,7 @@ private fun ResultRow(b: ExamBundle, s: SheetEntity, onClick: () -> Unit) {
             Text("Roll ${s.roll.ifBlank { "—" }}" + if (b.exam.setCode) " · Set ${s.setCode}" else "", fontSize = 14.sp, color = Muted)
         }
         if (b.needsCheck(s)) Pill(b.flagText(s), Tone.WARN, Modifier.padding(horizontal = 8.dp))
-        Text(b.score(s)?.let { "$it/${b.n}" } ?: "—", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+        Text(b.scoreText(s), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Ink)
     }
 }
 
@@ -460,6 +486,40 @@ private fun LecturerCard(b: ExamBundle, signedIn: Boolean, uploading: Boolean, o
     }
 }
 
+/** On an exam from Pythagoras: how many results the website has, and sending the rest. */
+@Composable
+private fun PythagorasCard(b: ExamBundle, sending: Boolean, onSend: () -> Unit) {
+    val ready = b.toUpload.size
+    val site = b.exam.pyServer?.let { com.omrscanner.app.data.pythagoras.host(it) } ?: "the website"
+    AppCard(padding = 16.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(44.dp).clip(CircleShape).background(BrandSoft), contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.CloudUpload, contentDescription = null, tint = Brand)
+            }
+            Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                Text("Pythagoras · ${b.exam.pyExamCode}", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    when {
+                        b.sheets.isEmpty() -> "The results go to $site, to the students' result page."
+                        ready == 0 && b.reviewCount == 0 -> "All ${plural(b.uploadedCount, "result")} sent."
+                        ready == 0 -> "${b.uploadedCount} sent. Check the rest first."
+                        else -> "${b.uploadedCount} of ${b.sheets.size} sent."
+                    },
+                    fontSize = 14.sp, color = Muted,
+                )
+            }
+        }
+        if (ready > 0) SecondaryButton(
+            if (sending) "Sending…" else "Send ${plural(ready, "result")}", onSend,
+            Modifier.fillMaxWidth().padding(top = 12.dp), enabled = !sending, icon = Icons.Outlined.CloudUpload, color = Brand,
+        )
+        if (b.sheets.isNotEmpty()) Text(
+            "Students see them at $site/result once the exam's results are published on the website.",
+            fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 10.dp),
+        )
+    }
+}
+
 // ── Exam settings: name, class, students, marking, delete ───
 
 @Composable
@@ -484,7 +544,16 @@ fun ExamSettingsContent(b: ExamBundle, onBack: () -> Unit, onSave: (ExamEntity) 
                 RowDivider()
                 SettingRow("Class", b.exam.className.ifBlank { "Not set" }, { dialog = "class" })
                 RowDivider()
-                SettingRow("Students", plural(b.total, "student") + if (b.fromLecturer) " · from Lecturer.bd" else " · add or change names", onStudents)
+                SettingRow(
+                    "Students",
+                    when {
+                        b.openRoll -> "No class list on Pythagoras · rolls are shown by number"
+                        b.fromPythagoras -> plural(b.total, "student") + " · from Pythagoras"
+                        b.fromLecturer -> plural(b.total, "student") + " · from Lecturer.bd"
+                        else -> plural(b.total, "student") + " · add or change names"
+                    },
+                    onStudents,
+                )
             }
         }
         item { SectionTitle("Marking") }
@@ -524,15 +593,23 @@ fun ExamSettingsContent(b: ExamBundle, onBack: () -> Unit, onSave: (ExamEntity) 
 @Composable
 fun StudentsScreen(vm: AppViewModel, nav: NavController, id: Long) {
     val b = rememberBundle(vm, id) ?: return
-    if (b.fromLecturer) {
-        Screen(title = "Students", subtitle = plural(b.total, "student"), onBack = { nav.popBackStack() }) {
-            item { Hint("These came with the paper from Lecturer.bd, with the rolls their sheets are read by.") }
+    if (b.fromLecturer || b.fromPythagoras) {
+        Screen(title = "Students", subtitle = plural(b.students.size, "student"), onBack = { nav.popBackStack() }) {
             item {
+                Hint(
+                    when {
+                        b.fromLecturer -> "These came with the paper from Lecturer.bd, with the rolls their sheets are read by."
+                        b.students.isEmpty() -> "The exam on Pythagoras has no class list, so every roll read in full is taken and shown by its number. Add the class to the exam on the website, then bring the exam in again for names."
+                        else -> "These came with the exam from Pythagoras, with the rolls their sheets are read by."
+                    },
+                )
+            }
+            if (b.students.isNotEmpty()) item {
                 AppCard {
                     b.students.forEachIndexed { i, st ->
                         if (i > 0) RowDivider()
                         Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(st.name, fontSize = 15.sp, color = Ink, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(st.name.ifBlank { "Roll ${st.roll}" }, fontSize = 15.sp, color = Ink, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text("Roll ${st.roll}", fontSize = 14.sp, color = Muted)
                         }
                     }

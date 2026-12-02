@@ -102,7 +102,7 @@ fun AnswerKeyScreen(vm: AppViewModel, nav: NavController, id: Long) {
     AnswerKeyContent(
         b, cur, cur?.let { keyOf(it) },
         isDone = { it !in gaps },
-        bankAvailable = vm.bankAvailable && !b.fromLecturer,
+        bankAvailable = vm.bankAvailable && !b.fromLecturer && !b.fromPythagoras,
         doneLabel = if (curDone && next != null) "Next: set $next" else "Done",
         onBack = { nav.popBackStack() },
         onSelect = { selected = it },
@@ -282,8 +282,10 @@ fun PrintContent(b: ExamBundle, preview: ImageBitmap?, onBack: () -> Unit, onCha
     var dialog by remember { mutableStateOf<String?>(null) }
     val e = b.exam
     val locked = b.sheets.isNotEmpty()
-    // a Lecturer.bd paper decides how many questions there are, each with its 4 choices
-    val byPaper = b.fromLecturer
+    // a Lecturer.bd paper decides how many questions there are, each with its 4 choices; a Pythagoras exam
+    // decides its whole sheet, which the website prints too, so the two stay the same sheet
+    val byPaper = b.fromLecturer || b.fromPythagoras
+    val byWebsite = b.fromPythagoras
     val labels = e.layout().optionLabels()
     fun fits(x: ExamEntity) = SheetLayout.fits(x.layout())
 
@@ -297,8 +299,13 @@ fun PrintContent(b: ExamBundle, preview: ImageBitmap?, onBack: () -> Unit, onCha
         },
     ) {
         item { SheetPicture(preview) }
-        item { Hint("One A4 OMR sheet for each of the ${plural(b.total, "student")}. Print at actual size (100%), not “fit to page”.") }
-        if (locked) item { Banner("Sheets were scanned on this layout, so its questions, choices, roll and set code stay as they are.", Tone.NEUTRAL) }
+        item {
+            Hint(
+                (if (b.openRoll) "One A4 OMR sheet; set how many copies in the print dialog." else "One A4 OMR sheet for each of the ${plural(b.total, "student")}.") +
+                    " Print at actual size (100%), not “fit to page”.",
+            )
+        }
+        if (locked) item { Banner("Sheets were scanned on this layout, so its questions, choices, roll, set code and name lines stay as they are.", Tone.NEUTRAL) }
         if (!fits(e)) item { Banner("The bubbles on this sheet come out small. Fewer questions or a shorter roll number would make them easier to fill and to scan.") }
         item {
             AppCard {
@@ -308,7 +315,7 @@ fun PrintContent(b: ExamBundle, preview: ImageBitmap?, onBack: () -> Unit, onCha
                 RowDivider()
                 SettingRow("Language", (if (e.language == "Bangla") "বাংলা" else "English") + " · " + labels.joinToString(" "), { dialog = "language" })
                 RowDivider()
-                SettingRow("Roll number", if (e.rollDigits > 0) plural(e.rollDigits, "digit") else "None", if (locked) null else { { dialog = "roll" } }, locked = locked)
+                SettingRow("Roll number", if (e.rollDigits > 0) plural(e.rollDigits, "digit") else "None", if (locked || byWebsite) null else { { dialog = "roll" } }, locked = locked || byWebsite)
                 RowDivider()
                 SwitchRow(
                     "Set code", if (e.setCode) "A 3-digit set code on each sheet" else "Off: everyone has the same paper", e.setCode,
@@ -319,15 +326,17 @@ fun PrintContent(b: ExamBundle, preview: ImageBitmap?, onBack: () -> Unit, onCha
                             else -> onChange(e.copy(setCode = on))
                         }
                     },
-                    enabled = !locked,
+                    enabled = !locked && !byWebsite,
                 )
                 RowDivider()
-                SwitchRow("Name and class lines", "For students to write on", e.nameFields, { onChange(e.copy(nameFields = it)) })
+                // the lines move every bubble below them, so they're fixed once sheets are scanned, like the rest
+                SwitchRow("Name and class lines", "For students to write on", e.nameFields, { onChange(e.copy(nameFields = it)) }, enabled = !locked && !byWebsite)
                 RowDivider()
                 SettingRow("School name", e.institution.ifBlank { "Not set" }, { dialog = "school" })
             }
         }
-        if (byPaper && !locked) item { Hint("The number of questions and choices come from the question paper on Lecturer.bd.") }
+        if (byWebsite) item { Hint("This sheet comes from the exam on Pythagoras, so the website prints the very same one. Only the language and school name can change here.") }
+        else if (byPaper && !locked) item { Hint("The number of questions and choices come from the question paper on Lecturer.bd.") }
     }
 
     when (dialog) {

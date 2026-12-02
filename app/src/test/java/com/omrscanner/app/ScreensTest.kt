@@ -30,6 +30,7 @@ import com.omrscanner.app.ui.exams.ExamSettingsContent
 import com.omrscanner.app.ui.exams.ExamsContent
 import com.omrscanner.app.ui.exams.NewExamContent
 import com.omrscanner.app.ui.exams.PrintContent
+import com.omrscanner.app.ui.exams.PythagorasContent
 import com.omrscanner.app.ui.exams.ReviewContent
 import com.omrscanner.app.ui.scan.ScanOverlay
 import com.omrscanner.app.ui.scan.ScanResultUi
@@ -60,15 +61,17 @@ class ScreensTest {
     private val chemistry = Samples.bundle(2, "Chemistry weekly MCQ", 28, listOf("101"), keyed = false, scanned = 0)
     private val biology = Samples.bundle(3, "Biology model test", 24, listOf("101", "102"), keyed = true, scanned = 0, bangla = true)
     private val math = Samples.bundle(4, "Higher Math quiz", 20, listOf("101"), keyed = true, scanned = 20)
+    private val weekly = Samples.bundle(5, "Physics weekly test", 26, listOf("001", "002", "003"), keyed = true, scanned = 20, pythagoras = "PHY-W12", uploaded = 12, marksWrong = 0.25)
+    private val openClass = Samples.bundle(6, "Model test · Chemistry", 0, listOf("001", "002"), keyed = true, scanned = 8, pythagoras = "CHEM-M3")
     private val none: () -> Unit = {}
 
-    @Test fun home() = shot("1-home") { ExamsContent(listOf(physics, chemistry, biology, math), {}, none, none) }
+    @Test fun home() = shot("1-home") { ExamsContent(listOf(weekly, physics, chemistry, biology, math), {}, none, none) }
 
     @Test fun homeEmpty() = shot("1-home-empty") { ExamsContent(emptyList(), {}, none, none) }
 
     @Composable
     private fun NewExam() = NewExamContent(
-        signedIn = true, school = "Dhaka Ideal School", onBack = none, onLecturer = none, onCreate = { _, _, _, _, _, _ -> },
+        signedIn = true, school = "Dhaka Ideal School", onBack = none, onPythagoras = none, onLecturer = none, onCreate = { _, _, _, _, _, _ -> },
         preview = { SheetPdf.preview(it, 500).asImageBitmap() },
     )
 
@@ -79,6 +82,18 @@ class ScreensTest {
         paparazzi.unsafeUpdateConfig(deviceConfig = phone.copy(screenHeight = 4800))
         shot("2-new-exam-whole") { NewExam() }
     }
+
+    @Test fun fromPythagoras() = shot("2-from-pythagoras") {
+        PythagorasContent("pythagoras.bd", "", "", false, null, {}, {}, {}, none, none, none)
+    }
+
+    @Test fun fromPythagorasRefused() = shot("2-from-pythagoras-refused") {
+        PythagorasContent("pythagoras.bd", "PHY-W12", "9f3a71c2b8e4", false, "Wrong token for exam PHY-W12. Copy it again from the Sync QR card.", {}, {}, {}, none, none, none)
+    }
+
+    @Test fun examFromPythagoras() = shot("3-exam-pythagoras") { ExamContent(weekly, false, false, none, none, none, none, none, {}, none, none, none, none) }
+
+    @Test fun examWithoutClassList() = shot("3-exam-no-class-list") { ExamContent(openClass, false, false, none, none, none, none, none, {}, none, none, none, none) }
 
     @Test fun examWithResults() = shot("3-exam") { ExamContent(physics, true, false, none, none, none, none, none, {}, none, none, none, none) }
 
@@ -109,12 +124,17 @@ class ScreensTest {
 
     @Test fun sheetToCheck() = shot("7-sheet-check") {
         val s = physics.sheets[3]
-        ReviewContent(physics, s, physics.marks(s), "Sheet 18 of 18", none, none, none, none, none, none, { _, _ -> }, none, none)
+        ReviewContent(physics, s, physics.marks(s), "Sheet 18 of 18", none, none, none, none, none, none, { _, _ -> }, none, none, none)
     }
 
     @Test fun sheetFine() = shot("7-sheet") {
         val s = physics.sheets[0]
-        ReviewContent(physics, s, physics.marks(s), "Sheet 1 of 18", none, none, none, none, none, none, { _, _ -> }, none, none)
+        ReviewContent(physics, s, physics.marks(s), "Sheet 1 of 18", none, none, none, none, none, none, { _, _ -> }, none, none, none)
+    }
+
+    @Test fun sheetWithDeductions() = shot("7-sheet-pythagoras") {
+        val s = weekly.sheets[2]
+        ReviewContent(weekly, s, weekly.marks(s), "Sheet 3 of 20", none, none, none, none, none, none, { _, _ -> }, none, none, none)
     }
 
     @Test fun analysis() = shot("8-analysis") { AnalysisContent(math, none) }
@@ -123,15 +143,15 @@ class ScreensTest {
 
     @Test fun settingsSignedOut() = shot("9-settings") {
         SettingsContent(
-            SettingsState(false, "", "https://lecturer-nine.vercel.app", "Dhaka Ideal School", true, 25, 55, "", "1.2.0"), false,
-            none, { _, _, _ -> }, none, {}, {}, {}, {}, {}, {}, none,
+            SettingsState(false, "", "https://lecturer-nine.vercel.app", "https://pythagoras.bd", "Dhaka Ideal School", true, 25, 55, "", "1.3.0"), false,
+            none, { _, _, _ -> }, none, {}, {}, {}, {}, {}, {}, {}, none,
         )
     }
 
     @Test fun settingsSignedIn() = shot("9-settings-signed-in") {
         SettingsContent(
-            SettingsState(true, "Tanvir Ahmed", "https://lecturer-nine.vercel.app", "Dhaka Ideal School", true, 25, 55, "", "1.2.0"), false,
-            none, { _, _, _ -> }, none, {}, {}, {}, {}, {}, {}, none,
+            SettingsState(true, "Tanvir Ahmed", "https://lecturer-nine.vercel.app", "https://pythagoras.bd", "Dhaka Ideal School", true, 25, 55, "", "1.3.0"), false,
+            none, { _, _, _ -> }, none, {}, {}, {}, {}, {}, {}, {}, none,
         )
     }
 
@@ -155,6 +175,7 @@ private object Samples {
     fun bundle(
         id: Long, title: String, students: Int, sets: List<String>, keyed: Boolean, scanned: Int,
         remote: String? = null, problems: Boolean = false, uploaded: Int = 0, bangla: Boolean = false,
+        pythagoras: String? = null, marksWrong: Double? = null,
     ): ExamBundle {
         seed = 11L + id * 7919 // each exam's marks come out the same whichever test runs first
         val setCode = sets.size > 1
@@ -162,12 +183,15 @@ private object Samples {
             id = id, title = title, className = "Class 10", date = "", questions = 30, options = 4,
             labels = if (bangla) "BANGLA" else "ABC", language = if (bangla) "Bangla" else "English",
             rollDigits = 3, setCode = setCode, institution = "Dhaka Ideal School", remotePaperId = remote,
+            pyServer = pythagoras?.let { "https://pythagoras.bd" }, pyExamCode = pythagoras, pyToken = pythagoras?.let { "9f3a71c2b8e4" },
+            marksRight = pythagoras?.let { 1.0 }, marksWrong = marksWrong,
         )
         val roster = names.take(students).mapIndexed { i, n -> StudentEntity(id = id * 1000 + i, examId = id, roll = (i + 1).toString().padStart(3, '0'), name = n) }
         val keys = sets.associateWith { if (keyed) IntArray(30) { rnd(4) } else KeyCodec.blank(30) }
         val keyRows = keys.map { (set, k) -> AnswerKeyEntity(id, if (setCode) set else NO_SET, KeyCodec.encode(k)) }
         val sheets = (0 until scanned).map { i ->
             val set = sets[i % sets.size]
+            val roll = roster.getOrNull(i)?.roll ?: (i * 7 + 3).toString().padStart(3, '0')
             val marks = keys.getValue(set).map { a ->
                 when (rnd(12)) {
                     0 -> Mark(Mark.BLANK)
@@ -176,7 +200,7 @@ private object Samples {
                 }
             }
             SheetEntity(
-                id = id * 1000 + i, examId = id, rollRead = roster[i].roll, roll = roster[i].roll, setRead = set, setCode = if (setCode) set else NO_SET,
+                id = id * 1000 + i, examId = id, rollRead = roll, roll = roll, setRead = set, setCode = if (setCode) set else NO_SET,
                 marks = MarkCodec.encode(marks), scannedAt = 1_000_000L + i, uploadedAt = if (i < uploaded) 2_000_000L else null,
             )
         }.toMutableList()

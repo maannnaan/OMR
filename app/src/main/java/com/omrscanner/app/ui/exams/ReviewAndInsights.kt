@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -28,6 +30,7 @@ import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -54,7 +57,6 @@ import androidx.navigation.NavController
 import com.omrscanner.app.data.ExamBundle
 import com.omrscanner.app.data.IdIssue
 import com.omrscanner.app.data.db.SheetEntity
-import com.omrscanner.app.omr.Grading
 import com.omrscanner.app.omr.Mark
 import com.omrscanner.app.omr.MarkCodec
 import com.omrscanner.app.ui.AppViewModel
@@ -121,6 +123,7 @@ fun ReviewScreen(vm: AppViewModel, nav: NavController, examId: Long, sheetId: Lo
             if (next != null) go(next) else { vm.toast("All sheets checked"); nav.popBackStack() }
         },
         onDelete = { dialog = "delete" },
+        onRescan = { nav.navigate(Routes.rescan(examId, sheetId)) },
     )
 
     when (dialog) {
@@ -143,16 +146,18 @@ fun ReviewScreen(vm: AppViewModel, nav: NavController, examId: Long, sheetId: Lo
 /** How one question came out on a sheet: right, wrong, blank, two answers, or no key for it. */
 private data class QRow(val q: Int, val st: String, val m: Mark, val k: Int)
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ReviewContent(
     b: ExamBundle, s: SheetEntity, marks: List<Mark>, position: String,
     onBack: () -> Unit, onPrev: () -> Unit, onNext: () -> Unit, onPhoto: () -> Unit,
     onFixRoll: () -> Unit, onFixSet: () -> Unit, onMark: (q: Int, option: Int) -> Unit, onApprove: () -> Unit, onDelete: () -> Unit,
+    onRescan: () -> Unit,
 ) {
     var filter by rememberSaveable(s.id) { mutableStateOf("all") }
     val key = b.key(s.setCode)
     val labels = b.layout.optionLabels()
-    val score = Grading.score(marks, key)
+    val points = b.points(marks, key)
     val issue = b.idIssue(s)
     val dblWrong = b.exam.doubleRule == "wrong"
     val known = b.student(s.roll) != null
@@ -198,14 +203,14 @@ fun ReviewContent(
                 Row(verticalAlignment = Alignment.Top) {
                     Column(Modifier.weight(1f)) {
                         Text(b.nameOf(s), fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = if (known) Ink else Warn, maxLines = 2)
-                        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (b.exam.rollDigits > 0) EditChip("Roll ${s.roll}", issue == IdIssue.ROLL_MISSING || issue == IdIssue.ROLL_DUP, onFixRoll)
                             if (b.exam.setCode) EditChip("Set ${s.setCode}", issue == IdIssue.SET, onFixSet)
                         }
                     }
                     Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(start = 12.dp)) {
-                        Text(score?.let { "$it/${b.n}" } ?: "—", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Ink)
-                        Text(score?.let { "${it * 100 / b.n}%" } ?: "Not marked", fontSize = 14.sp, color = Muted)
+                        Text(b.scoreText(points), fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Ink)
+                        Text(points?.let { "${b.percentOf(it).toInt()}%" } ?: "Not marked", fontSize = 14.sp, color = Muted)
                     }
                 }
             }
@@ -255,6 +260,11 @@ fun ReviewContent(
         }
         item { Hint("Tap a bubble to fix a misread answer. A green ring shows the right answer; a grey bubble was rubbed out.") }
         item {
+            TextButton(onClick = onRescan, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Icon(Icons.Outlined.PhotoCamera, contentDescription = null, tint = Brand, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Scan this sheet again", color = Brand, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            }
             TextButton(onClick = onDelete, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                 Icon(Icons.Outlined.Delete, contentDescription = null, tint = Bad, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
@@ -287,7 +297,7 @@ private fun EditChip(text: String, warn: Boolean, onClick: () -> Unit) {
             .heightIn(min = 40.dp).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = if (warn) Warn else Ink)
+        Text(text, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = if (warn) Warn else Ink, maxLines = 1, softWrap = false)
         Icon(Icons.Outlined.Edit, contentDescription = "Change", tint = if (warn) Warn else Muted, modifier = Modifier.padding(start = 6.dp).size(16.dp))
     }
 }
@@ -343,7 +353,7 @@ private fun RollDialog(vm: AppViewModel, b: ExamBundle, s: SheetEntity, close: (
 @Composable
 private fun SetDialog(vm: AppViewModel, b: ExamBundle, s: SheetEntity, marks: List<Mark>, close: () -> Unit) {
     var v by remember { mutableStateOf(if (b.key(s.setCode) != null) s.setCode else "") }
-    fun scoreFor(set: String) = Grading.score(marks, b.key(set)) ?: 0
+    fun scoreFor(set: String) = b.points(marks, b.key(set)) ?: 0.0
     // narrow by what was read (a column with two bubbles gives two digits; a blank digit matches any), then rank by marks
     val read = s.setRead
     val pool = when {
@@ -370,7 +380,7 @@ private fun SetDialog(vm: AppViewModel, b: ExamBundle, s: SheetEntity, marks: Li
                                 Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(if (on) BrandSoft else InsetBg).clickable { v = code }.padding(12.dp),
                             ) {
                                 Text("Set $code", fontWeight = FontWeight.SemiBold, fontSize = 17.sp, color = if (on) Brand else Ink)
-                                Text("would get ${scoreFor(code)}/${b.n}", fontSize = 13.sp, color = if (on) Brand else Muted)
+                                Text("would get ${b.scoreText(scoreFor(code))}", fontSize = 13.sp, color = if (on) Brand else Muted)
                             }
                         }
                         if (pair.size == 1) Spacer(Modifier.weight(1f))
@@ -389,7 +399,7 @@ private fun SetDialog(vm: AppViewModel, b: ExamBundle, s: SheetEntity, marks: Li
         confirmButton = {
             TextButton(onClick = {
                 if (b.key(v) == null) vm.toast("Pick one of the exam's sets")
-                else { vm.updateSheet(s.copy(setCode = v)); vm.toast("Marked as set $v: ${scoreFor(v)}/${b.n}"); close() }
+                else { vm.updateSheet(s.copy(setCode = v)); vm.toast("Marked as set $v: ${b.scoreText(scoreFor(v))}"); close() }
             }) { Text("Save", color = Brand, fontWeight = FontWeight.SemiBold) }
         },
         dismissButton = { TextButton(onClick = close) { Text("Cancel", color = Muted) } },

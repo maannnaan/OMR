@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
+import com.omrscanner.app.data.pythagoras.host
 import com.omrscanner.app.ui.AppViewModel
 import com.omrscanner.app.ui.Routes
 import com.omrscanner.app.ui.components.AppCard
@@ -58,6 +59,7 @@ data class SettingsState(
     val signedIn: Boolean,
     val lecturerName: String,
     val lecturerUrl: String,
+    val pythagorasUrl: String,
     val school: String,
     val autoCapture: Boolean,
     val maxTilt: Int,
@@ -73,12 +75,13 @@ fun SettingsScreen(vm: AppViewModel, nav: NavController) {
     val version = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull().orEmpty() }
     var signingIn by remember { mutableStateOf(false) }
     SettingsContent(
-        SettingsState(s.lecturerSignedIn, s.lecturerName, s.lecturerUrl, s.schoolName, s.autoCapture, s.maxTilt, s.erasePct, s.bankUrl, version),
+        SettingsState(s.lecturerSignedIn, s.lecturerName, s.lecturerUrl, s.pythagorasUrl, s.schoolName, s.autoCapture, s.maxTilt, s.erasePct, s.bankUrl, version),
         signingIn = signingIn,
         onBack = { nav.popBackStack() },
         onSignIn = { id, password, done -> signingIn = true; vm.lecturerSignIn(id, password) { ok -> signingIn = false; done(ok) } },
         onSignOut = { vm.lecturerSignOut() },
         onLecturerUrl = { s.lecturerUrl = it },
+        onPythagorasUrl = { s.pythagorasUrl = it },
         onSchool = { s.schoolName = it },
         onAutoCapture = { s.autoCapture = it },
         onMaxTilt = { s.maxTilt = it },
@@ -92,12 +95,16 @@ fun SettingsScreen(vm: AppViewModel, nav: NavController) {
 fun SettingsContent(
     state: SettingsState, signingIn: Boolean,
     onBack: () -> Unit, onSignIn: (identifier: String, password: String, done: (Boolean) -> Unit) -> Unit, onSignOut: () -> Unit,
-    onLecturerUrl: (String) -> Unit, onSchool: (String) -> Unit, onAutoCapture: (Boolean) -> Unit,
+    onLecturerUrl: (String) -> Unit, onPythagorasUrl: (String) -> Unit, onSchool: (String) -> Unit, onAutoCapture: (Boolean) -> Unit,
     onMaxTilt: (Int) -> Unit, onErasePct: (Int) -> Unit, onBankUrl: (String) -> Unit, onDocs: () -> Unit,
 ) {
     var dialog by remember { mutableStateOf<String?>(null) }
     var advanced by rememberSaveable { mutableStateOf(false) }
     Screen(title = "Settings", onBack = onBack) {
+        item { SectionTitle("Pythagoras") }
+        item { AppCard { SettingRow("Website", host(state.pythagorasUrl), { dialog = "pythagoras" }) } }
+        item { Hint("Where an Exam ID you type is looked up. A Sync QR carries its own website. Exams come in under New exam → From Pythagoras.") }
+
         item { SectionTitle("Lecturer.bd") }
         item { LecturerAccount(state, signingIn, onSignIn, onSignOut) { dialog = "server" } }
 
@@ -140,6 +147,7 @@ fun SettingsContent(
 
     when (dialog) {
         "server" -> TextDialog("Lecturer.bd address", state.lecturerUrl, onLecturerUrl, { dialog = null }, note = "Only change this if you were told to.")
+        "pythagoras" -> TextDialog("Pythagoras website", host(state.pythagorasUrl), onPythagorasUrl, { dialog = null }, label = "pythagoras.bd", note = "The website your exams are made on.")
         "school" -> TextDialog("School name", state.school, onSchool, { dialog = null }, note = "Printed at the top of new OMR sheets.")
         "tilt" -> ChoiceDialog("Steepest angle", (10..40 step 5).map { it to "$it°" + if (it == 25) " (usual)" else "" }, state.maxTilt, onMaxTilt, { dialog = null }, note = "Photos taken at a steeper angle are refused, because the bubbles look squashed.")
         "erase" -> ChoiceDialog("Rubbed-out marks", (30..80 step 5).map { it to "$it%" + if (it == 55) " (usual)" else "" }, state.erasePct, onErasePct, { dialog = null }, note = "When a question has two marks and one is this much lighter, it counts as rubbed out.")

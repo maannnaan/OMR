@@ -12,7 +12,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ExamEntity::class, StudentEntity::class, AnswerKeyEntity::class, SheetEntity::class,
         DocumentEntity::class, DocPageEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -30,9 +30,20 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** 2 → 3: which Pythagoras exam an exam came from (website, Exam ID, token) and its marking. Keeps every exam and scan. */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE exams ADD COLUMN pyServer TEXT")
+                db.execSQL("ALTER TABLE exams ADD COLUMN pyExamCode TEXT")
+                db.execSQL("ALTER TABLE exams ADD COLUMN pyToken TEXT")
+                db.execSQL("ALTER TABLE exams ADD COLUMN marksRight REAL")
+                db.execSQL("ALTER TABLE exams ADD COLUMN marksWrong REAL")
+            }
+        }
+
         fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "omr.db")
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .fallbackToDestructiveMigration()
                 .build()
                 .also { instance = it }
