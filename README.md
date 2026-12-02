@@ -36,9 +36,11 @@ The app is built to be simple: no tabs, one exam at a time, and one big button a
 
    More questions, more choices or a longer roll number make the bubbles smaller. A sheet is refused only when they'd get too small to fill and scan well (under about 3.4 mm), and the app says how many questions do fit: for example 100 questions of 6 choices need the set code off, or at most 82 with it.
 3. **An exam** is three numbered steps, ticked off as they're done, with the results under them:
-   1. **Answer key**: tap the right answer for each question (one key per set; the chips at the top switch sets). Or fill every set from a question bank.
-   2. **OMR sheets**: this is where the sheet is made. A picture of it, a few settings (questions, choices, language, roll digits, set code, name lines, school name), then **Print sheets** (Android's print dialog, which can also save a PDF) or **Share** (to send the PDF to a print shop). There's one A4 sheet per student, and the settings lock once sheets have been scanned, because the scanner reads by them.
-   3. **Scan**: hold the phone over a sheet. It finds the four corner squares, reads the sheet by itself when steady (or press the round button), buzzes, shows the student's name and marks, then waits for the next sheet, so a stack goes quickly.
+   1. **Answer key**: tap the right answer for each question (one key per set; the chips at the top switch sets). Or fill every set from a question bank, or **get the answers from Pythagoras** by the exam's Sync QR or Exam ID. The key needn't come first: sheets can be scanned before it (see below).
+   2. **OMR sheets**: this is where the sheet is made. A picture of it, a few settings (questions, choices, language, roll digits, set code, name lines, school name), then **Print sheets** (Android's print dialog, which can also save a PDF) or **Share** (to send the PDF to a print shop). There's one A4 sheet per student, and the settings lock once sheets have been scanned, because the scanner reads by them. The sheet is as tall as its questions need: its box and the bottom corner squares sit right below the last question, at the top of the page, so a short exam's leftover paper is outside the squares (cut it off if you like).
+   3. **Scan**: hold the phone over a sheet. It finds the four corner squares, reads the sheet by itself when steady (or press the round button), buzzes, shows the student's name and marks, then waits for the next sheet, so a stack goes quickly. A sheet it can't be sure of isn't saved: one printed for another exam, one it can't tell which way up, or one too creased for its bubbles to line up. The screen says why, and you scan it again.
+
+   **With the answer key in, each sheet is marked as it's scanned. Without it, scan first:** each sheet is saved as read ("Saved · marked once the answer key is in"), shows "No key yet" in the results, and isn't sent anywhere. The moment the key comes, every waiting sheet is marked at once, and the app says how many. The key can be typed in, copied from a question bank, or brought from Pythagoras.
 4. **Results** list every student with their marks. Sheets that need a look come first, with the reason ("Check roll", "Check set", "Same roll"): the sheet screen shows each answer (the right one ringed in green), lets you tap a bubble to fix a misread mark, choose the right student or set, see the photo, **scan the sheet again** (its new reading replaces the old one), or delete the sheet. **Scan more sheets** adds the rest of the stack. **Share** sends a CSV; **Question analysis** shows the hardest questions and the spread of marks.
 5. **Exam settings** (the gear on an exam): its name and class, the students' names, what two answers on one question mean (counted wrong as in board exams, or your choice on each sheet), and deleting the exam.
 
@@ -70,36 +72,74 @@ The Pythagoras website an Exam ID is looked up on (pythagoras.bd unless changed)
 
 ---
 
+## The sheet
+
+The sheet is 1000 units wide (A4's width) and as tall as its questions need, at most 1414 (A4's height). It's printed at the top of an A4 page.
+
+- **Four corner squares**, 40 units, centred 50 units in from the sheet's edges, with at least 20 units of blank paper round each. The bottom two sit right below the content, so everything the scanner reads lies between the four.
+- **The orientation mark**: a small square beside the top-left corner square. It tells the scanner which way up the sheet is, however the phone is held.
+- **The layout code**: 19 small squares in a row between the bottom corner squares. Reading left to right:
+  - a filled guard square at each end;
+  - questions − 1 (7 bits), choices − 2 (3 bits), roll digits (4 bits), set code (1 bit) and name lines (1 bit);
+  - an even-parity bit.
+
+  The scanner compares the code with the exam's own layout, so a sheet printed for another exam is refused instead of being read at bubbles that aren't there. A single misread square fails the parity check.
+- **Older sheets.** The full-page sheet printed by app 1.2 and before (no code; corner squares at the foot of the page) is still read. The scanner tells the two designs apart by whether the code row is there.
+
+`omr/SheetLayout.kt` is the single source of truth for where everything is. **The same object prints the sheet (`SheetPdf`) and reads it (`OmrReader`)**, so they cannot drift apart. The Pythagoras website's `appSheet.ts` is a port of it, checked number by number.
+
 ## How OMR reading works
 
 ```
-camera frame ─▶ grayscale ─▶ adaptive threshold ─▶ all contours
-            ─▶ keep solid squares (fill of rotated box ≥ 0.86 — bubbles are circles at ≈0.79)
-            ─▶ the 4 similar squares forming the largest quad = corner markers
-            ─▶ small square nearest a marker = top-left (handles 90°/180°/270°)
-            ─▶ perspective transform to the 1000 × 1414 sheet space
-            ─▶ divide by blurred copy (removes shadows)
-            ─▶ sample each bubble at its printed position
-            ─▶ darkness relative to the row's emptiest bubble:
-                 none ≥ 0.28 → blank · one → answer
+camera frame ─▶ grey, reduced to 1200 px ─▶ ink: darker than half the paper around it (a shadow's edge isn't ink)
+            ─▶ solid, squarish blobs ─▶ the biggest, checked again on the full frame: a square fills about
+               2/3 of the circle round it (less at a slant), a filled bubble 3/4 or more
+            ─▶ the 4 similar squares forming the largest quad = corner squares, each centre to a fraction of a pixel
+            ─▶ the small square beside one of them = top-left (any turn of the phone)
+            ─▶ the camera's lean, from the perspective (steeper than the setting: "hold the phone flatter")
+            ─▶ perspective transform onto the sheet's own units
+            ─▶ the code between the bottom squares: which design and layout (another exam's → refused)
+            ─▶ corner squares and orientation mark checked where they should be
+            ─▶ each row of bubbles moved onto its printed rings: first on its own, then by one smooth shift
+               over the whole sheet (paper that bends, curls or twists), then each row near that
+            ─▶ refused if the rings don't line up, or the grid ends elsewhere (a sheet a question or a choice off)
+            ─▶ each bubble's darkness against the blank paper in the gaps beside it:
+                 none ≥ 0.28 over the row's emptiest → blank · one → answer · every bubble filled → double
                  two → lighter < erase ratio × darker ? erased (ignored) : double
 ```
 
-`omr/SheetLayout.kt` is the single source of truth for where every bubble is. **The same object prints the sheet (`SheetPdf`) and reads it (`OmrReader`)**, so they cannot drift apart.
+### Tested on simulated photos
 
-### Tuning
-`tools/omr_simulation.py` is a line-by-line Python port of the detector and reader. It renders a filled sheet, photographs it synthetically (tilt, turn, upside down, shadow, noise) and checks every mark:
+`app/src/test/java/com/omrscanner/app/OmrSimulationTest.kt` runs the app's own detector and reader on the JVM, with desktop OpenCV:
+
+1. It prints sheets with `SheetPdf` and fills them in. Most questions get one firm mark; some are blank, double, erased and re-marked, or have every bubble filled. Names are written in the name boxes and digits above the roll grid.
+2. It photographs them as a phone would:
+   - the camera leaning up to 25° and turned any way (mostly upright, sometimes upside down or sideways);
+   - paper bent and twisted by up to 4 mm, and a slightly bent lens;
+   - uneven light and shadows with soft or sharp edges;
+   - blur and sensor noise.
+3. It reads each photo and holds the reader to one rule: every photo is read exactly right (every answer, the roll and the set code) or refused, never read wrong.
+
+At 25 photos per case (592 photos), nothing was read wrong:
+
+| Photos | What happened |
+|---|---|
+| New sheet, ordinary conditions | 134 of the 135 big enough to read came out right (one wasn't found) |
+| New sheet, hard conditions | 63 of 67 right; the other 4 refused |
+| Old full-page sheets | every readable one right |
+| Sheets printed for another exam, including ones just a question or a choice off | all 235 refused |
+
+Squares under 20 pixels across, about half a pixel per unit, are too small: the app asks you to come closer. The corner squares were found to within 0.8 px in ordinary conditions, and 1.2 px in hard ones.
 
 ```bash
-pip install opencv-python-headless numpy
-python3 tools/omr_simulation.py
+OMR_SIM_PHOTOS=25 ./gradlew testDebugUnitTest --tests '*OmrSimulationTest'   # 3 per case by default
 ```
 
-All 7 scenarios read perfectly with the shipped thresholds. Change `FILLED`, `PRESENT` or the detector filters there first, then copy the change to `OmrDetector.kt` / `OmrReader.kt`.
+`OMR_SIM_ONLY=30x4` runs one layout, and `OMR_SIM_SAVE=1` keeps unread photos in `app/build/omr-sim`. The test also prints how dark the reader measured empty bubbles, erased marks and pen fills: about 0–0.09, 0.08–0.27 and 0.38–0.86. `OmrReader`'s thresholds sit in those gaps. (`tools/omr_simulation.py` ports the reader of app 1.2 and before.)
 
 ### Printing tips
 - Print at **100 % / actual size** on A4 with a laser printer. Don't use "fit to page".
-- Keep the four black corner squares and the small square next to the top-left one clear of writing.
+- Keep the four black corner squares, the small square next to the top-left one and the row of small squares between the bottom ones clear of writing. The blank paper below the sheet can be cut off.
 - Students should fill bubbles fully with a black or dark-blue pen.
 
 ---
@@ -129,7 +169,14 @@ The client lives in `data/bank/QuestionBank.kt` (`RemoteQuestionBank`).
 
 1. **New exam → From Pythagoras**: **Scan the Sync QR** on the exam's sync card (Google's code scanner, from Play services), or type the Exam ID and token printed on it. The exam comes set up: its sheet (questions, choices, a 3-digit roll and set code, name lines, Bangla or English letters), every set's key, the marks per right and wrong answer, and the class list. The camera opens at once. Bringing the same Exam ID in again updates that exam (new keys, marking and students) instead of adding a second one.
 2. Scan the stack; **Scan more sheets** adds the rest later, and a sheet can be **scanned again** from its own screen. Without a class list on the website, every roll read in full is taken and shown by its number.
-3. **Send results** on the exam's page sends the checked sheets the website doesn't have yet. The website keeps one result per set code and roll, so a sheet sent again replaces its earlier result. Students look theirs up at `pythagoras.bd/result` with the Exam ID, their set code and roll, once the exam's results are published on the website.
+
+   **No internet in the exam hall?** If the website can't be reached, **Scan now, get the answers later** starts the exam anyway:
+   - **Before:** say how many questions and choices the paper has. The first sheet scanned corrects that from its own code if it's wrong.
+   - **Meanwhile:** the sheets are saved as read.
+   - **Once online:** **Get the answers** on the exam's page brings its keys, marking, class list and name, and marks every sheet scanned so far.
+
+   **An exam made on the phone** can take a Pythagoras exam's answers later too: **Answer key → Get the answers from Pythagoras**. Its sheets must be the website's sheet: the same questions, choices and grids.
+3. **Send results** on the exam's page sends the checked sheets the website doesn't have yet. Sheets still waiting for the answers aren't sent. The website keeps one result per set code and roll, so a sheet sent again replaces its earlier result. Students look theirs up at `pythagoras.bd/result` with the Exam ID, their set code and roll, once the exam's results are published on the website.
 
 The API needs no sign-in: each exam's token, from its Sync QR, opens only that exam.
 

@@ -77,8 +77,12 @@ data class ResultsRequest(val examCode: String, val token: String, val results: 
 data class ResultsResponse(val saved: Int?, val inserted: Int?, val updated: Int?)
 private data class ErrorBody(val error: String?)
 
-/** A call to Pythagoras that failed, said so a teacher can act on it. */
-class PythagorasException(message: String) : Exception(message)
+/**
+ * A call to Pythagoras that failed, said so a teacher can act on it. [canWait]: the exam itself is fine but
+ * its answers can't be had right now (no internet, or none on the website yet), so its sheets can be
+ * scanned now and marked when the answers come.
+ */
+class PythagorasException(message: String, val canWait: Boolean = false) : Exception(message)
 
 /** The website, without a trailing slash, and with https:// (http:// for a computer on the same network). */
 fun normalizeServer(v: String): String {
@@ -136,7 +140,7 @@ object PythagorasImport {
         val code = b.examCode?.trim().orEmpty().ifEmpty { link.examCode }
         if (b.schema != SCHEMA) throw PythagorasException("The website sent answer keys in a format this app doesn't read (${b.schema ?: "unknown"}). Update the app.")
         val raw = b.sets.orEmpty().filter { !it.setCode.isNullOrBlank() }
-        if (raw.isEmpty()) throw PythagorasException("Exam $code has no sets saved on the website.")
+        if (raw.isEmpty()) throw PythagorasException("Exam $code has no answers saved on the website yet.", canWait = true)
         val n = b.numQuestions ?: raw.first().answerKey?.size ?: 0
         val o = b.optionsPerQuestion ?: 0
         if (n !in 1..100 || o !in 2..6) throw PythagorasException("Exam $code has $n questions of $o choices. This app reads 1 to 100 questions of 2 to 6 choices.")
@@ -173,6 +177,39 @@ object PythagorasImport {
             .distinctBy { it.first }
             .sortedBy { it.first }
         return PythagorasExam(exam, keys, students)
+    }
+
+    /**
+     * An exam for a Pythagoras exam whose answers can't be had yet (no internet, say): linked to its Exam ID and
+     * token, on the website's usual sheet (a 3-digit roll, the set code, name lines) of [questions] questions of
+     * [options] choices, and no key. Its sheets are scanned now and marked when the answers come, which also
+     * bring its real name, marking and class list.
+     */
+    fun waitingExam(link: SyncLink, questions: Int, options: Int, bangla: Boolean, school: String, date: String) = ExamEntity(
+        title = "Exam ${link.examCode}", className = "", date = date, questions = questions, options = options,
+        labels = if (bangla) "BANGLA" else "ABC", language = if (bangla) "Bangla" else "English",
+        rollDigits = 3, setCode = true, nameFields = true, institution = school,
+        pyServer = link.server, pyExamCode = link.examCode, pyToken = link.token,
+    )
+
+    /**
+     * [new], the website's exam, brought into [old], an exam on the phone with [scanned] sheets read already. An
+     * exam made here keeps its own name (and class, unless the website has one); one from the website, or started
+     * before its answers came, takes the website's. Its date, marking rule and school stay. Refused when sheets
+     * were read on a sheet other than the website's, as their bubbles would be read in the wrong places.
+     */
+    fun into(old: ExamEntity, new: ExamEntity, scanned: Int): ExamEntity {
+        if (scanned > 0 && !sameSheet(old, new)) {
+            val also = if (old.rollDigits != new.rollDigits || old.setCode != new.setCode || old.nameFields != new.nameFields) ", laid out differently" else ""
+            throw PythagorasException(
+                "${if (scanned == 1) "1 sheet was" else "$scanned sheets were"} already scanned for this exam on a sheet of ${old.questions} questions of ${old.options} choices$also. " +
+                    "Exam ${new.pyExamCode} has ${new.questions} of ${new.options}: delete those sheets first, or keep the exam as it is.",
+            )
+        }
+        return new.copy(
+            id = old.id, title = if (old.pyExamCode == new.pyExamCode) new.title else old.title, className = new.className.ifBlank { old.className },
+            createdAt = old.createdAt, date = old.date, doubleRule = old.doubleRule, institution = old.institution.ifBlank { new.institution },
+        )
     }
 
     /** Whether sheets scanned for [old] are still read right with [new]: everything that moves a bubble is the same. */
@@ -233,7 +270,7 @@ class PythagorasApi {
                 throw PythagorasException("$site didn't answer like the Pythagoras website. Check the website address.")
             }
             if (e !is IOException) throw e
-            throw PythagorasException("Can't reach $site. Check the internet connection and the website address.")
+            throw PythagorasException("Can't reach $site. Check the internet connection and the website address.", canWait = !sending)
         }
     }
 }

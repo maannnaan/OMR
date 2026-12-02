@@ -105,4 +105,6 @@ dependencies {
     implementation(libs.kotlinx.coroutines.play.services)
 
     testImplementation(libs.junit)
+    // The real detector and reader run on simulated photos in the unit tests (OmrSimulationTest)
+    testImplementation(libs.opencv.desktop)
 }

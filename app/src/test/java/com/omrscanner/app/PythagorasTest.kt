@@ -86,11 +86,56 @@ class PythagorasTest {
     }
 
     @Test fun refusesWhatCantBeAnExamHere() {
-        fun refused(json: String, msg: String) = try { PythagorasImport.exam(bundle(json), link, "", ""); fail("should refuse") } catch (e: PythagorasException) { assertTrue(e.message, e.message!!.contains(msg)) }
+        fun refused(json: String, msg: String, canWait: Boolean = false) = try {
+            PythagorasImport.exam(bundle(json), link, "", ""); fail("should refuse")
+        } catch (e: PythagorasException) {
+            assertTrue(e.message, e.message!!.contains(msg)); assertEquals(e.message, canWait, e.canWait)
+        }
         refused("""{"schema":"omr-keys-v2","examCode":"A","numQuestions":4,"optionsPerQuestion":4,"sets":[{"setCode":"001","answerKey":[0]}]}""", "format this app doesn't read")
-        refused("""{"schema":"omr-keys-v1","examCode":"A","numQuestions":4,"optionsPerQuestion":4,"sets":[]}""", "no sets")
+        // no answers on the website yet: the sheets can be scanned first
+        refused("""{"schema":"omr-keys-v1","examCode":"A","numQuestions":4,"optionsPerQuestion":4,"sets":[]}""", "no answers saved on the website yet", canWait = true)
         refused("""{"schema":"omr-keys-v1","examCode":"A","numQuestions":120,"optionsPerQuestion":4,"sets":[{"setCode":"001","answerKey":[0]}]}""", "120 questions")
         refused("""{"schema":"omr-keys-v1","examCode":"A","numQuestions":100,"optionsPerQuestion":6,"sets":[{"setCode":"001","answerKey":[0]}]}""", "at most 82 fit")
+    }
+
+    /** Without the answers (no internet, say), an exam can start on the website's usual sheet, linked to its Exam ID, with no key. */
+    @Test fun anExamCanStartBeforeItsAnswersCome() {
+        val e = PythagorasImport.waitingExam(link, 25, 4, bangla = true, school = "Dhaka Ideal School", date = "Dec 2")
+        assertEquals("Exam MATH2026", e.title)
+        assertEquals(25, e.questions); assertEquals(4, e.options)
+        assertEquals("BANGLA", e.labels); assertEquals("Bangla", e.language)
+        assertEquals(3, e.rollDigits); assertTrue(e.setCode); assertTrue(e.nameFields)
+        assertEquals(link.server, e.pyServer); assertEquals("MATH2026", e.pyExamCode); assertEquals("abc123", e.pyToken)
+        // its sheets wait for the answers, then the answers come with the real name and marking
+        val came = PythagorasImport.exam(bundle(bangla), link, "", "")
+        val merged = PythagorasImport.into(e.copy(id = 9, questions = 4), came.exam, scanned = 3)
+        assertEquals(9, merged.id)
+        assertEquals("সাপ্তাহিক পরীক্ষা", merged.title)
+        assertEquals(0.25, merged.marksWrong!!, 0.0)
+        assertEquals("Dhaka Ideal School", merged.institution)
+    }
+
+    /**
+     * An exam made on the phone gets a Pythagoras exam's answers later: it keeps its own name, date, class and
+     * marking rule, and takes the website's link, marks and sheet. Not when its sheets were read on another sheet.
+     */
+    @Test fun answersFromTheWebsiteComeIntoAnExamOnThePhone() {
+        val mine = ExamEntity(id = 5, title = "Physics weekly", className = "Class 9 B", date = "Nov 30", questions = 4, options = 4, rollDigits = 3,
+            setCode = true, nameFields = true, institution = "Dhaka Ideal School", doubleRule = "review", createdAt = 42)
+        val site = PythagorasImport.exam(bundle(bangla), link, "", "").exam
+        val e = PythagorasImport.into(mine, site, scanned = 12)
+        assertEquals(5, e.id); assertEquals(42, e.createdAt)
+        assertEquals("Physics weekly", e.title); assertEquals("Class 9", e.className)   // the website's class, as it has one
+        assertEquals("Nov 30", e.date); assertEquals("review", e.doubleRule); assertEquals("Dhaka Ideal School", e.institution)
+        assertEquals("MATH2026", e.pyExamCode); assertEquals("abc123", e.pyToken); assertEquals(0.25, e.marksWrong!!, 0.0)
+        assertEquals("Class 9 B", PythagorasImport.into(mine, site.copy(className = ""), 12).className)
+
+        // sheets read on a sheet of other questions or grids would be read in the wrong places
+        fun refused(old: ExamEntity, msg: String) = try { PythagorasImport.into(old, site, scanned = 12); fail("should refuse") } catch (x: PythagorasException) { assertTrue(x.message, x.message!!.contains(msg)) }
+        refused(mine.copy(questions = 30), "12 sheets were already scanned for this exam on a sheet of 30 questions of 4 choices. Exam MATH2026 has 4 of 4")
+        refused(mine.copy(rollDigits = 2), "laid out differently")
+        // nothing scanned yet: the website's sheet is simply taken
+        assertEquals(4, PythagorasImport.into(mine.copy(questions = 30, rollDigits = 2), site, scanned = 0).questions)
     }
 
     /** A Pythagoras exam of 5 questions, +1 for a right answer and −0.25 for a wrong one. */
@@ -173,12 +218,15 @@ class PythagorasTest {
             assertEquals("MATH2026", b.examCode)
             assertEquals("Bangla", b.sheet?.language)
 
-            suspend fun refused(l: SyncLink, msg: String) = try { api.keys(l); fail("should refuse") } catch (e: PythagorasException) { assertTrue(e.message, e.message!!.contains(msg)) }
+            suspend fun refused(l: SyncLink, msg: String, canWait: Boolean = false) = try { api.keys(l); fail("should refuse") } catch (e: PythagorasException) {
+                assertTrue(e.message, e.message!!.contains(msg)); assertEquals(e.message, canWait, e.canWait)
+            }
             refused(SyncLink(site, "MATH2026", "nope"), "Wrong token for exam MATH2026")
             refused(SyncLink(site, "math2026", "abc123"), "No exam “math2026”")
             refused(SyncLink("$site/nofeed", "MATH2026", "abc123"), "doesn't have the Pythagoras answer-key feed")
             refused(SyncLink("$site/elsewhere", "MATH2026", "abc123"), "didn't answer like the Pythagoras website")
-            refused(SyncLink("http://127.0.0.1:9", "MATH2026", "abc123"), "Can't reach 127.0.0.1:9")
+            // no connection: the sheets can be scanned now and marked when the answers come
+            refused(SyncLink("http://127.0.0.1:9", "MATH2026", "abc123"), "Can't reach 127.0.0.1:9", canWait = true)
 
             val s = sheet(1, "007", List(5) { Mark(0) })
             val r = api.sendResults(site, "W1", "t", listOf(exam(true, s).resultRow(s)!!))

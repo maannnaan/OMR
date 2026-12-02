@@ -16,6 +16,7 @@ import com.omrscanner.app.data.db.ExamEntity
 import com.omrscanner.app.data.db.SheetEntity
 import com.omrscanner.app.data.lecturer.LecturerException
 import com.omrscanner.app.data.lecturer.UploadSheet
+import com.omrscanner.app.data.pythagoras.PythagorasException
 import com.omrscanner.app.data.pythagoras.PythagorasImport
 import com.omrscanner.app.data.pythagoras.SyncLink
 import com.omrscanner.app.data.pythagoras.host
@@ -24,6 +25,7 @@ import com.omrscanner.app.docs.PageSize
 import com.omrscanner.app.docs.PdfExporter
 import com.omrscanner.app.docs.PdfQuality
 import com.omrscanner.app.omr.OmrReader
+import com.omrscanner.app.omr.SheetCode
 import com.omrscanner.app.omr.SheetPdf
 import com.omrscanner.app.omr.layout
 import kotlinx.coroutines.Dispatchers
@@ -81,11 +83,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteKey(examId: Long, set: String) = io { c.exams.deleteKey(examId, set) }
 
     suspend fun searchBank(q: String): List<PaperSummary> = withContext(Dispatchers.IO) { c.bank.search(q) }
-    fun fetchPaper(exam: ExamEntity, p: PaperSummary, done: (Int) -> Unit) = io {
+    /** Copies every set's answers from a question-bank paper; [done] gets how many sets, and how many waiting sheets that marked. */
+    fun fetchPaper(exam: ExamEntity, p: PaperSummary, done: (sets: Int, marked: Int) -> Unit) = io {
         val paper: Paper = withContext(Dispatchers.IO) { c.bank.paper(p.id) }
+        val before = c.exams.markable(exam.id)
         val n = c.exams.applyPaper(exam, paper)
-        done(n)
+        done(n, c.exams.markable(exam.id) - before)
     }
+
+    /** How many sheets of the exam can be marked now (their set has answers): to tell the teacher what a new key marked. */
+    suspend fun markable(examId: Long): Int = c.exams.markable(examId)
 
     // ── Lecturer.bd ─────────────────────────────────────────
     /** Runs a Lecturer.bd call; if it says the session is gone, the app signs out too. */
@@ -164,19 +171,55 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // ── Pythagoras ──────────────────────────────────────────
     /**
      * Sets up an exam from a Pythagoras exam (its answer keys, marking, class list and sheet), or brings an
-     * exam imported before up to date. The website becomes the one an Exam ID is looked up on next time.
+     * exam here before up to date; with [into], brings the Pythagoras exam's answers into that exam on the
+     * phone. Either way the sheets already scanned are marked at once: [opened] gets the exam and how many
+     * of them waited for these answers. [failed] gets why not, and whether scanning can go ahead without
+     * the answers (no internet, say). The website becomes the one an Exam ID is looked up on next time.
      */
-    fun importPythagoras(link: SyncLink, opened: (Long) -> Unit, failed: (String) -> Unit) = viewModelScope.launch {
+    fun importPythagoras(link: SyncLink, into: Long? = null, opened: (id: Long, marked: Int) -> Unit, failed: (String, canWait: Boolean) -> Unit) = viewModelScope.launch {
         try {
             val bundle = withContext(Dispatchers.IO) { c.pythagoras.keys(link) }
-            val px = PythagorasImport.exam(bundle, link, settings.schoolName, SimpleDateFormat("MMM d", Locale.getDefault()).format(Date()))
-            val id = c.exams.importPythagoras(px)
+            val px = PythagorasImport.exam(bundle, link, settings.schoolName, today())
+            val r = c.exams.importPythagoras(px, into)
             settings.pythagorasUrl = link.server
-            opened(id)
+            opened(r.id, r.newlyMarked)
         } catch (e: Exception) {
-            failed(e.message ?: "Couldn't get the exam from Pythagoras")
+            failed(e.message ?: "Couldn't get the exam from Pythagoras", (e as? PythagorasException)?.canWait ?: false)
         }
     }
+
+    /** An exam's answers from the Pythagoras exam it's linked to: fetched again, and its sheets marked. */
+    fun getPythagorasAnswers(b: ExamBundle, done: () -> Unit) {
+        val e = b.exam
+        val link = SyncLink(e.pyServer ?: return done(), e.pyExamCode ?: return done(), e.pyToken ?: return done())
+        importPythagoras(
+            link, into = e.id,
+            opened = { _, marked -> done(); toast(if (marked > 0) "Answers in: ${plural(marked, "sheet")} marked" else "Answers from ${host(link.server)} are up to date") },
+            failed = { msg, _ -> done(); toast(msg) },
+        )
+    }
+
+    /**
+     * Starts a Pythagoras exam whose answers can't be fetched now: its sheets are scanned at once and marked
+     * when the answers come (Get the answers, on its page). [questions] and [options] say its sheet until the
+     * first one scanned says it itself.
+     */
+    fun startPythagorasLater(link: SyncLink, questions: Int, options: Int, bangla: Boolean, opened: (Long) -> Unit) = io {
+        val id = c.exams.startWaiting(PythagorasImport.waitingExam(link, questions, options, bangla, settings.schoolName, today()))
+        settings.pythagorasUrl = link.server
+        opened(id)
+    }
+
+    /**
+     * A sheet's own layout code, for an exam started before its answers came whose sheet was a guess: nothing
+     * scanned or keyed depends on it yet, so the exam takes the printed sheet's layout.
+     */
+    fun takeSheetLayout(e: ExamEntity, r: SheetCode.Read) = io {
+        c.exams.update(e.copy(questions = r.questions, options = r.options, rollDigits = r.rollDigits, setCode = r.setCode, nameFields = r.nameFields))
+        toast("Set to the sheet: ${plural(r.questions, "question")} of ${r.options} choices")
+    }
+
+    private fun today() = SimpleDateFormat("MMM d", Locale.getDefault()).format(Date())
 
     /**
      * Sends the exam's checked sheets that the website doesn't have yet, then says what happened. The website

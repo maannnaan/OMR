@@ -45,10 +45,18 @@ data class ExamBundle(
     fun key(set: String): IntArray? = keys[if (exam.setCode) set else NO_SET]
     fun keyDone(set: String) = key(set)?.count { it >= 0 } ?: 0
     val keyGaps: List<String> get() = sets.filter { (key(it)?.any { k -> k < 0 }) ?: true }
+    /** No answers at all yet: sheets can be scanned, and are marked once the key is in. */
     val noKey: Boolean get() = sets.none { keyDone(it) > 0 }
 
-    /** How many questions the sheet got right (see [points] for its marks). */
-    fun score(s: SheetEntity): Int? = Grading.score(marks(s), key(s.setCode))
+    /**
+     * A sheet scanned before its answers are in: the exam has no key yet, or none for the sheet's set. What it
+     * was marked is kept, and it's marked as soon as the key comes (typed, or from Pythagoras or the bank).
+     */
+    fun waiting(s: SheetEntity): Boolean = noKey || (key(s.setCode)?.none { it >= 0 } ?: false)
+    val waitingCount: Int get() = sheets.count { waiting(it) }
+
+    /** How many questions the sheet got right (see [points] for its marks); null until its key is in. */
+    fun score(s: SheetEntity): Int? = if (waiting(s)) null else Grading.score(marks(s), key(s.setCode))
     fun student(roll: String): StudentEntity? = students.firstOrNull { it.roll == roll }
         ?: if (openRoll && roll.length == exam.rollDigits && roll.all(Char::isDigit)) StudentEntity(examId = exam.id, roll = roll, name = "Roll $roll") else null
     fun nameOf(s: SheetEntity) = student(s.roll)?.let { it.name.ifBlank { "Roll ${it.roll}" } } ?: "Unknown student"
@@ -58,7 +66,8 @@ data class ExamBundle(
             if (student(s.roll) == null) return IdIssue.ROLL_MISSING
             if (sheets.any { it.id != s.id && it.roll == s.roll }) return IdIssue.ROLL_DUP
         }
-        if (exam.setCode && key(s.setCode) == null) return IdIssue.SET
+        // before any key is in, the exam's sets aren't known: the sheet waits, it isn't wrong
+        if (exam.setCode && !noKey && key(s.setCode) == null) return IdIssue.SET
         return null
     }
 
@@ -81,8 +90,9 @@ data class ExamBundle(
     val marksWrong: Double get() = exam.marksWrong ?: 0.0
     val maxPoints: Double get() = round2(n * marksRight)
 
+    /** Null when there's nothing to mark against: no key for the set, or one without a single answer yet. */
     fun tally(marks: List<Mark>, key: IntArray?): Tally? {
-        if (key == null) return null
+        if (key == null || key.none { it >= 0 }) return null
         var right = 0; var wrong = 0; var blank = 0; var multi = 0
         marks.forEachIndexed { i, m ->
             val k = key.getOrElse(i) { -1 }
@@ -113,8 +123,8 @@ data class ExamBundle(
 
     /** Whether this exam came from a Lecturer.bd paper, so its results can go back there. */
     val fromLecturer: Boolean get() = exam.remotePaperId != null
-    /** Sheets ready to send: checked (or needing no check), and not sent since they last changed. */
-    val toUpload: List<SheetEntity> get() = sheets.filter { it.uploadedAt == null && !needsCheck(it) }
+    /** Sheets ready to send: marked, checked (or needing no check), and not sent since they last changed. */
+    val toUpload: List<SheetEntity> get() = sheets.filter { it.uploadedAt == null && !needsCheck(it) && !waiting(it) }
     val uploadedCount: Int get() = sheets.count { it.uploadedAt != null }
 
     val percents: List<Double> get() = pointsList.map { percentOf(it) }

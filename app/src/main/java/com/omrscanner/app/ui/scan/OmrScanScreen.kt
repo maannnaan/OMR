@@ -77,6 +77,8 @@ import com.omrscanner.app.omr.Grading
 import com.omrscanner.app.omr.Layout
 import com.omrscanner.app.omr.OmrDetector
 import com.omrscanner.app.omr.OmrReader
+import com.omrscanner.app.omr.SheetCode
+import com.omrscanner.app.omr.SheetLayout
 import com.omrscanner.app.omr.toUprightGray
 import com.omrscanner.app.ui.AppViewModel
 import com.omrscanner.app.ui.components.PrimaryButton
@@ -97,6 +99,7 @@ private val TooSteep = Color(0xFFF08A3C)
 /**
  * Runs on the camera's analysis thread: find the sheet → wait until it's steady → read it. After a read
  * it waits for the sheet to leave the frame before reading again, so a stack can be flipped through.
+ * A sheet the reader refuses isn't saved: the reason shows until it reads, or the sheet leaves the frame.
  */
 private class ScanEngine {
     private val main = Handler(Looper.getMainLooper())
@@ -108,6 +111,8 @@ private class ScanEngine {
     @Volatile var eraseRatio = 0.55
     @Volatile var captureRequested = false
     var onRead: (OmrReader.Result) -> Unit = {}
+    /** A sheet refused as printed for another layout, with the layout its code says (called on the main thread). */
+    var onOtherLayout: (SheetCode.Read) -> Unit = {}
 
     // what the screen shows; written on the main thread only
     var corners by mutableStateOf<List<Offset>?>(null)
@@ -119,6 +124,8 @@ private class ScanEngine {
     private var steady = 0
     private var missing = 0
     private var waitForRemoval = false
+    /** Why the sheet in view wasn't read, until it reads or leaves the frame. */
+    private var refused: String? = null
 
     fun analyze(img: ImageProxy) {
         try {
@@ -126,16 +133,20 @@ private class ScanEngine {
             val gray = img.toUprightGray()
             val det = OmrDetector.detect(gray)
             val steep = det != null && det.tilt > maxTilt
-            if (det == null) { missing++; steady = 0; if (missing > 4) waitForRemoval = false }
+            if (det == null) { missing++; steady = 0; if (missing > 4) { waitForRemoval = false; refused = null } }
             else { missing = 0; steady = if (OmrDetector.isSteady(det, last)) steady + 1 else 0 }
             last = det
 
             val wantRead = det != null && !steep && !waitForRemoval && ((auto && steady >= 6) || captureRequested)
             var result: OmrReader.Result? = null
+            var printedFor: SheetCode.Read? = null
             if (wantRead) {
                 captureRequested = false
-                result = OmrReader.read(gray, det!!, lay, eraseRatio)
-                waitForRemoval = true; steady = 0
+                when (val out = OmrReader.read(gray, det!!, lay, eraseRatio)) {
+                    is OmrReader.Outcome.Read -> { result = out.result; waitForRemoval = true; refused = null }
+                    is OmrReader.Outcome.Refused -> { refused = out.reason; printedFor = out.printedFor }
+                }
+                steady = 0
             } else if (captureRequested && (det == null || steep)) {
                 captureRequested = false
                 main.post { status = if (det == null) "No sheet found yet" else FLATTER }
@@ -144,16 +155,19 @@ private class ScanEngine {
             gray.release()
 
             val pts = det?.corners?.map { Offset(it.x.toFloat(), it.y.toFloat()) }
+            val why = refused
             main.post {
                 frame = Size(fw, fh); corners = pts
                 when {
                     result != null || (waitForRemoval && det != null) -> { color = Locked; status = NEXT }
-                    det == null -> { color = Searching; status = if (waitForRemoval) NEXT else LOOKING }
+                    det == null -> { color = Searching; status = if (waitForRemoval) NEXT else why ?: LOOKING }
+                    why != null -> { color = TooSteep; status = why }
                     steep -> { color = TooSteep; status = FLATTER }
                     auto -> { color = Aligning; status = "Hold still…" }
                     else -> { color = Locked; status = "Tap the round button" }
                 }
                 if (result != null) onRead(result)
+                printedFor?.let(onOtherLayout)
             }
         } catch (e: Exception) {
             Log.e("OmrScan", "analysis failed", e)
@@ -169,8 +183,11 @@ private class ScanEngine {
     }
 }
 
-/** What the scan screen says about the sheet it just read. */
-data class ScanResultUi(val name: String, val detail: String, val score: String, val flag: String?)
+/**
+ * What the scan screen says about the sheet it just read: its marks at once when the answer key is in, or
+ * [waiting], saved to be marked when the key comes.
+ */
+data class ScanResultUi(val name: String, val detail: String, val score: String, val flag: String?, val waiting: Boolean = false)
 
 /**
  * The camera for an exam's sheets. With [replace], it reads that one sheet again: the new reading takes the
@@ -197,6 +214,11 @@ fun OmrScanScreen(vm: AppViewModel, nav: NavController, examId: Long, replace: L
     engine.auto = vm.settings.autoCapture
     engine.maxTilt = vm.settings.maxTilt
     engine.eraseRatio = vm.settings.erasePct / 100.0
+    // An exam started before its answers came had its sheet guessed: the first sheet scanned says what it is.
+    engine.onOtherLayout = { read ->
+        val bb = bundle
+        if (old == null && bb.fromPythagoras && bb.noKey && bb.sheets.isEmpty()) vm.takeSheetLayout(bb.exam, read)
+    }
     engine.onRead = { r ->
         scope.launch {
             if (replace != null && (old == null || replaced)) return@launch   // one read replaces the sheet, then the screen closes
@@ -205,18 +227,22 @@ fun OmrScanScreen(vm: AppViewModel, nav: NavController, examId: Long, replace: L
             val bb = bundle
             val student = bb.student(saved.roll)
             val twoAnswers = Grading.doubles(r.marks)
+            // marked as it's scanned when the answer key is in; otherwise kept, to be marked when it comes
+            val waiting = bb.waiting(saved)
+            val score = bb.scoreText(bb.points(r.marks, bb.key(saved.setCode)))
             if (old != null) {
-                vm.toast("Scanned again: ${bb.scoreText(bb.points(r.marks, bb.key(saved.setCode)))}")
+                vm.toast(if (waiting) "Scanned again: marked once the answer key is in" else "Scanned again: $score")
                 nav.popBackStack()
                 return@launch
             }
             last = ScanResultUi(
                 name = student?.name?.ifBlank { "Roll ${student.roll}" } ?: "Unknown student",
                 detail = "Roll ${saved.roll}" + if (bb.exam.setCode) " · Set ${saved.setCode}" else "",
-                score = bb.scoreText(bb.points(r.marks, bb.key(saved.setCode))),
+                score = if (waiting) "Saved" else score,
+                waiting = waiting,
                 flag = when {
                     bb.exam.rollDigits > 0 && student == null -> "Check the roll later"
-                    bb.exam.setCode && bb.key(saved.setCode) == null -> "Check the set later"
+                    bb.exam.setCode && !bb.noKey && bb.key(saved.setCode) == null -> "Check the set later"
                     bb.sheets.any { it.id != saved.id && it.roll == saved.roll } -> "Another sheet has this roll"
                     bb.exam.doubleRule == "review" && twoAnswers > 0 -> "${plural(twoAnswers, "question")} with two answers"
                     else -> null
@@ -259,29 +285,35 @@ fun OmrScanScreen(vm: AppViewModel, nav: NavController, examId: Long, replace: L
 
     ScanOverlay(
         title = if (old != null) "Scan again: ${b.nameOf(old)}" else b.exam.title,
-        count = if (old != null) "Its new reading replaces the old one" else b.scannedText(),
+        count = if (old != null) "Its new reading replaces the old one" else b.scannedText() + if (b.noKey) " · no answer key yet" else "",
         status = engine.status, color = engine.color, corners = engine.corners, frame = engine.frame,
         result = last, sheetFound = engine.corners != null,
         onClose = { nav.popBackStack() },
         onShutter = { engine.captureRequested = true },
+        guide = SheetLayout(b.layout).frameAspect,
     ) { AndroidView({ previewView }, Modifier.fillMaxSize()) }
 }
 
-/** Everything drawn over the camera: the guide or the sheet's outline, what's happening, the last result, and the buttons. */
+/**
+ * Everything drawn over the camera: the guide or the sheet's outline, what's happening, the last result, and the buttons.
+ * [guide] is the height over width of the frame the sheet's corner squares make, so the guide has the sheet's shape.
+ */
 @Composable
 fun ScanOverlay(
     title: String, count: String, status: String, color: Color, corners: List<Offset>?, frame: Size,
-    result: ScanResultUi?, sheetFound: Boolean, onClose: () -> Unit, onShutter: () -> Unit, camera: @Composable () -> Unit,
+    result: ScanResultUi?, sheetFound: Boolean, onClose: () -> Unit, onShutter: () -> Unit,
+    guide: Float = SheetLayout(Layout(30, 4, "ABC", "English", 3, true, true, "", "")).frameAspect,
+    camera: @Composable () -> Unit,
 ) {
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         camera()
 
         Canvas(Modifier.fillMaxSize()) {
             if (corners == null) {
-                // where to hold the sheet: four corners of an A4 page
+                // where to hold the sheet: the four corner squares of this exam's sheet
                 var gw = size.width * 0.8f
-                var gh = gw * 1.414f
-                if (gh > size.height * 0.6f) { gh = size.height * 0.6f; gw = gh / 1.414f }
+                var gh = gw * guide
+                if (gh > size.height * 0.6f) { gh = size.height * 0.6f; gw = gh / guide }
                 val l = (size.width - gw) / 2; val t = (size.height - gh) / 2 - 20.dp.toPx(); val r = l + gw; val btm = t + gh
                 val len = 36.dp.toPx(); val w = 5.dp.toPx(); val c = Color.White.copy(alpha = 0.9f)
                 listOf(
@@ -331,8 +363,9 @@ fun ScanOverlay(
                         Text(result.name, color = Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(result.detail, color = Muted, fontSize = 14.sp)
                         if (result.flag != null) Text(result.flag, color = Warn, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 2.dp))
+                        if (result.waiting) Text("Marked once the answer key is in", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp))
                     }
-                    Text(result.score, color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 12.dp))
+                    Text(result.score, color = Ink, fontSize = if (result.waiting) 20.sp else 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 12.dp))
                 }
                 Spacer(Modifier.height(20.dp))
             }
