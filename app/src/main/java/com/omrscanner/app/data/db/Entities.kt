@@ -34,6 +34,11 @@ data class ExamEntity(
     /** Marks for a right answer and taken off for a wrong one, as a Pythagoras exam sets them. Null: 1 and 0. */
     val marksRight: Double? = null,
     val marksWrong: Double? = null,
+    /**
+     * When a Pythagoras exam's results are published for students, as the website last said: 0 when no publish
+     * time is set (hidden), else the time in milliseconds (past: published; future: from then). Null: not heard yet.
+     */
+    val pyPublishAt: Long? = null,
 ) {
     companion object {
         /**
@@ -89,6 +94,26 @@ data class SheetEntity(
     val scannedAt: Long = System.currentTimeMillis(),
     /** When this sheet, as it is now, was sent to Lecturer.bd or Pythagoras; null if never, or changed since. */
     val uploadedAt: Long? = null,
+    /**
+     * What the Pythagoras website holds for this sheet: the set, roll and scan time its result went with (null:
+     * nothing). When the sheet's roll or set is corrected, or it's deleted, that result is taken off the website.
+     */
+    val sentSet: String? = null,
+    val sentRoll: String? = null,
+    val sentScannedAt: Long? = null,
+)
+
+/**
+ * A result on the Pythagoras website whose sheet was deleted on the phone: kept until the website says it's
+ * gone. [scannedAt] makes sure only this phone's scan is removed there, never another phone's.
+ */
+@Entity(tableName = "removals", indices = [Index("examId")])
+data class RemovalEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val examId: Long,
+    val setCode: String,
+    val roll: String,
+    val scannedAt: Long,
 )
 
 @Entity(tableName = "documents")

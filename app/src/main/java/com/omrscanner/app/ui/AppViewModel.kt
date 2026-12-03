@@ -21,6 +21,7 @@ import com.omrscanner.app.data.pythagoras.PythagorasImport
 import com.omrscanner.app.data.pythagoras.ResultSync
 import com.omrscanner.app.data.pythagoras.SyncLink
 import com.omrscanner.app.data.pythagoras.host
+import com.omrscanner.app.data.pythagoras.toPublishAt
 import com.omrscanner.app.ui.components.plural
 import com.omrscanner.app.docs.PageSize
 import com.omrscanner.app.docs.PdfExporter
@@ -237,6 +238,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     "Students see theirs at $site/result with the Exam ID ${b.exam.pyExamCode}, their set code and roll, once the exam's results are published on the website.",
             )
         }
+    }
+
+    /** Publishes the exam's results on the website now, so students can see theirs; [done] once the website has answered. */
+    fun publishResults(b: ExamBundle, done: () -> Unit) = viewModelScope.launch {
+        val e = b.exam
+        val server = e.pyServer; val code = e.pyExamCode; val token = e.pyToken
+        if (server == null || code == null || token == null) return@launch done()
+        try {
+            c.pythagoras.publish(server, code, token, on = true).toPublishAt()?.let { c.exams.setPublishAt(e.id, it) }
+            toast("Published: students can see their results at ${host(server)}/result")
+        } catch (ex: Exception) {
+            toast(ex.message ?: "Couldn't publish the results")
+        }
+        done()
     }
 
     /** A sheet scanned again: its new reading replaces the old one. */

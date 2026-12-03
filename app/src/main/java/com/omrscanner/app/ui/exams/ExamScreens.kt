@@ -123,6 +123,7 @@ fun ExamBundle.status(sending: ResultSync.State? = null): Pair<String, Tone> = w
     sending is ResultSync.State.Waiting -> "${plural(sending.count, "result")} waiting for internet" to Tone.WARN
     sending is ResultSync.State.Refused -> "Results not sent: open to see why" to Tone.BAD
     fromPythagoras && toSendNow.isNotEmpty() -> "Sending ${plural(toSendNow.size, "result")}…" to Tone.NEUTRAL
+    fromPythagoras && toUpload.isEmpty() && uploadedCount > 0 && exam.pyPublishAt == 0L -> "Results not published yet" to Tone.WARN
     // the card's tag says where they go
     (fromLecturer || fromPythagoras) && toUpload.isNotEmpty() -> "Send ${plural(toUpload.size, "result")}" to Tone.WARN
     else -> "${plural(sheets.size, "sheet")} scanned · average $average" to Tone.GOOD
@@ -372,9 +373,12 @@ fun ExamScreen(vm: AppViewModel, nav: NavController, id: Long) {
     var uploading by remember { mutableStateOf(false) }
     var fetching by remember { mutableStateOf(false) }
     var summary by remember { mutableStateOf<String?>(null) }
+    var publishing by remember { mutableStateOf(false) }
+    var askPublish by remember { mutableStateOf(false) }
     val sending by vm.sending.collectAsStateWithLifecycle()
     ExamContent(
         b, signedIn = vm.settings.lecturerSignedIn, uploading = uploading, sending = sending[id],
+        publishing = publishing, onPublish = { if (!publishing) askPublish = true },
         onBack = { nav.popBackStack() },
         onSettings = { nav.navigate(Routes.examSettings(id)) },
         onKey = { nav.navigate(Routes.key(id)) },
@@ -405,6 +409,15 @@ fun ExamScreen(vm: AppViewModel, nav: NavController, id: Long) {
             confirmButton = { TextButton(onClick = { summary = null }) { Text("OK", color = Brand, fontWeight = FontWeight.SemiBold) } },
         )
     }
+    if (askPublish) {
+        val site = b.exam.pyServer?.let { host(it) } ?: "the website"
+        ConfirmDialog(
+            "Publish the results?",
+            "Students will see their marks at $site/result with the Exam ID ${b.exam.pyExamCode}, their set code and roll. " +
+                "Results sent after this show up for them too.",
+            "Publish", { publishing = true; vm.publishResults(b) { publishing = false } }, { askPublish = false }, danger = false,
+        )
+    }
 }
 
 /**
@@ -419,6 +432,7 @@ fun ExamContent(
     onBack: () -> Unit, onSettings: () -> Unit, onKey: () -> Unit, onPrint: () -> Unit, onScan: () -> Unit,
     onSheet: (Long) -> Unit, onAnalysis: () -> Unit, onShare: () -> Unit, onUpload: () -> Unit, onSignIn: () -> Unit,
     fetching: Boolean = false, onGetAnswers: () -> Unit = onKey, sending: ResultSync.State? = null,
+    publishing: Boolean = false, onPublish: () -> Unit = {},
 ) {
     var showMissing by rememberSaveable { mutableStateOf(false) }
     val toCheck = b.sheets.sortedBy { it.scannedAt }.firstOrNull { b.needsCheck(it) }
@@ -441,6 +455,8 @@ fun ExamContent(
                 if (b.fromPythagoras) {
                     RowDivider()
                     PythagorasStep(b, sending, uploading, onUpload, onCheck = { toCheck?.let { onSheet(it.id) } })
+                    RowDivider()
+                    PublishStep(b, publishing, onPublish)
                 } else if (b.fromLecturer) {
                     RowDivider()
                     SendStep(b, signedIn, uploading, onUpload, onSignIn, onCheck = { toCheck?.let { onSheet(it.id) } })
@@ -525,7 +541,7 @@ private fun PythagorasStep(b: ExamBundle, sending: ResultSync.State?, busy: Bool
         b.sheets.isEmpty() -> StepRow(4, title, "Each sheet goes up by itself once it's marked", StepState.PLAIN, null)
         sending is ResultSync.State.Refused -> StepRow(4, title, sending.message, StepState.TODO, if (busy) null else onSend, tryAgain)
         sending is ResultSync.State.Waiting -> StepRow(
-            4, title, "${plural(sending.count, "result")} wait for internet, then go by themselves",
+            4, title, if (sending.count > 0) "${plural(sending.count, "result")} wait for internet, then go by themselves" else "Changes wait for internet, then go by themselves",
             StepState.TODO, if (busy) null else onSend, tryAgain,
         )
         sending is ResultSync.State.Sending || auto > 0 -> StepRow(4, title, "Sending ${plural(sending?.count ?: auto, "result")}…", StepState.PLAIN, null)
@@ -540,9 +556,31 @@ private fun PythagorasStep(b: ExamBundle, sending: ResultSync.State?, busy: Bool
         b.waitingCount > 0 -> StepRow(
             4, title, if (sent == 0) "They go up once the answer key is in" else "$sent sent · the rest go once the answer key is in", StepState.PLAIN, null,
         )
-        else -> StepRow(4, title, "All ${plural(sent, "result")} sent. Students see theirs at $site/result once the results are published.", StepState.DONE, null)
+        else -> StepRow(4, title, "All ${plural(sent, "result")} sent to $site", StepState.DONE, null)
     }
 }
+
+/**
+ * Step 5 on a Pythagoras exam: letting the students see their results on the website. Publishing from here
+ * releases them now; a time can also be set on the website. Results sent after it show up for them too.
+ */
+@Composable
+private fun PublishStep(b: ExamBundle, publishing: Boolean, onPublish: () -> Unit) {
+    val title = "Publish for students"
+    val site = b.exam.pyServer?.let { host(it) } ?: "the website"
+    val at = b.exam.pyPublishAt
+    val button: @Composable (String) -> Unit = { label -> SmallButton(if (publishing) "Publishing…" else label, onPublish, enabled = !publishing) }
+    when {
+        b.published() == true -> StepRow(5, title, "Published: students see theirs at $site/result", StepState.DONE, null)
+        b.uploadedCount == 0 -> StepRow(5, title, "Once the results are on the website", StepState.PLAIN, null)
+        at != null && at > 0 -> StepRow(5, title, "Students see them from ${publishTime(at)}", StepState.PLAIN, if (publishing) null else onPublish) { button("Publish now") }
+        at == 0L -> StepRow(5, title, "Students can't see them yet", StepState.TODO, if (publishing) null else onPublish) { button("Publish") }
+        else -> StepRow(5, title, "Let students see theirs at $site/result", StepState.PLAIN, if (publishing) null else onPublish) { button("Publish") }
+    }
+}
+
+/** "5 Dec, 4:00 PM" */
+private fun publishTime(at: Long): String = java.text.SimpleDateFormat("d MMM, h:mm a", java.util.Locale.getDefault()).format(java.util.Date(at))
 
 /**
  * Step 4 on an exam from Lecturer.bd: sending the marks back to it. Its button sends the checked ones it

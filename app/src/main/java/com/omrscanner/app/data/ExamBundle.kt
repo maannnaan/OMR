@@ -2,9 +2,12 @@ package com.omrscanner.app.data
 
 import com.omrscanner.app.data.db.AnswerKeyEntity
 import com.omrscanner.app.data.db.ExamEntity
+import com.omrscanner.app.data.db.RemovalEntity
 import com.omrscanner.app.data.db.SheetEntity
 import com.omrscanner.app.data.db.StudentEntity
 import com.omrscanner.app.data.pythagoras.ResultRow
+import com.omrscanner.app.data.pythagoras.ResultsResponse
+import com.omrscanner.app.data.pythagoras.toPublishAt
 import com.omrscanner.app.omr.Grading
 import com.omrscanner.app.omr.KeyCodec
 import com.omrscanner.app.omr.Mark
@@ -19,12 +22,23 @@ enum class IdIssue { ROLL_MISSING, ROLL_DUP, SET }
 /** How a sheet went: right, wrong, blank and two-answer questions. They don't overlap. */
 data class Tally(val right: Int, val wrong: Int, val blank: Int, val multi: Int)
 
-/** An exam with its roster, answer keys and scanned sheets, plus the grading questions the screens ask. */
+/**
+ * A result on the Pythagoras website that the phone no longer has as it is there: a deleted sheet's ([removalId]),
+ * or a sheet's under the roll or set it had before they were corrected ([sheetId]). [scannedAt] says which scan,
+ * so the website removes only this phone's.
+ */
+data class Gone(val setCode: String, val roll: String, val scannedAt: Long, val removalId: Long? = null, val sheetId: Long? = null)
+
+/**
+ * An exam with its roster, answer keys and scanned sheets, plus the grading questions the screens ask.
+ * [removals]: its deleted sheets' results still to come off the Pythagoras website.
+ */
 data class ExamBundle(
     val exam: ExamEntity,
     val students: List<StudentEntity>,
     val keyRows: List<AnswerKeyEntity>,
     val sheets: List<SheetEntity>,
+    val removals: List<RemovalEntity> = emptyList(),
 ) {
     val layout get() = exam.layout()
     val n get() = exam.questions
@@ -151,6 +165,18 @@ data class ExamBundle(
      */
     fun unchangedSince(sent: Map<Long, ResultRow>): List<Long> = sheets.filter { s -> sent[s.id]?.let { it == resultRow(s) } == true }.map { it.id }
 
+    /**
+     * Results to take off the Pythagoras website: deleted sheets', and those sent under a roll or set the sheet
+     * no longer has (it goes again under the right ones once it's ready).
+     */
+    val gone: List<Gone> get() = if (!fromPythagoras) emptyList() else
+        removals.map { Gone(it.setCode, it.roll, it.scannedAt, removalId = it.id) } +
+            sheets.filter { s -> s.sentRoll != null && (s.sentRoll != s.roll || s.sentSet != s.setCode) }
+                .map { s -> Gone(s.sentSet.orEmpty(), s.sentRoll.orEmpty(), s.sentScannedAt ?: s.scannedAt, sheetId = s.id) }
+
+    /** Whether students can see the results on the website now, as it last said (null: not heard yet). */
+    fun published(now: Long = System.currentTimeMillis()): Boolean? = exam.pyPublishAt?.let { it in 1..now }
+
     val percents: List<Double> get() = pointsList.map { percentOf(it) }
     val average: String get() = percents.takeIf { it.isNotEmpty() }?.let { "${it.average().toInt()}%" } ?: "—"
 
@@ -170,6 +196,33 @@ data class ExamBundle(
             correctCount = t.right, wrongCount = t.wrong, blankCount = t.blank, multiMarkCount = t.multi,
             score = points(marks, key) ?: 0.0, scannedAt = s.scannedAt,
         )
+    }
+}
+
+/**
+ * What one request to the Pythagoras website did, to write down (ExamRepository.recordSent): which sheets are
+ * there as they are now ([sentAs]: a sheet changed on the way isn't, so it goes again), which deleted sheets'
+ * results it took off ([removalsDone]) and which corrected sheets have nothing there now ([nothingThere]) --
+ * both only when the website said it took removals, as one older than this app doesn't -- and whether
+ * students can see the results, when that changed ([publishAt]).
+ */
+data class SentRecord(val sentAs: Map<Long, ResultRow>, val removalsDone: List<Long>, val nothingThere: List<Long>, val publishAt: Long?) {
+    companion object {
+        /** [now]: the exam as it is after the request; [sent] and [gone]: what the request carried. */
+        fun of(now: ExamBundle, sent: Map<Long, ResultRow>, gone: List<Gone>, response: ResultsResponse?): SentRecord {
+            val same = now.unchangedSince(sent).toSet()
+            val removed = response?.removed != null
+            return SentRecord(
+                sentAs = sent.filterKeys { it in same },
+                removalsDone = if (removed) gone.mapNotNull { it.removalId } else emptyList(),
+                // a corrected sheet's old result is gone; unless it went again just now, nothing of it is there
+                nothingThere = if (!removed) emptyList() else gone.mapNotNull { g ->
+                    g.sheetId?.takeIf { id -> id !in same && now.sheets.any { it.id == id && it.sentRoll == g.roll && it.sentSet == g.setCode } }
+                },
+                // only when it changed, so a request that changed nothing doesn't set off another
+                publishAt = response?.publish.toPublishAt()?.takeIf { it != now.exam.pyPublishAt },
+            )
+        }
     }
 }
 

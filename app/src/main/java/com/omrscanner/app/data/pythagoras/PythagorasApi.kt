@@ -20,14 +20,16 @@ import java.io.EOFException
 import java.io.IOException
 import java.net.URI
 import java.net.URLDecoder
+import java.time.Instant
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 
 /** The Pythagoras website, unless changed in Settings or by a Sync QR. */
 const val PYTHAGORAS_URL = "https://pythagoras.bd"
 
-// What the Pythagoras website sends and takes: GET /api/omr/keys (its src/lib/omr/keyBundle.ts) and
-// POST /api/omr/results (src/app/api/omr/results/route.ts). Every field is nullable because Gson
+// What the Pythagoras website sends and takes: GET /api/omr/keys (its src/lib/omr/keyBundle.ts),
+// POST /api/omr/results (src/app/api/omr/results/route.ts) and POST /api/omr/publish (its
+// src/app/api/omr/publish/route.ts). Every field is nullable because Gson
 // fills these without Kotlin's null checks; PythagorasImport checks what an exam needs. Listed in
 // proguard-rules.pro so release builds keep the field names.
 
@@ -52,7 +54,22 @@ data class KeyBundle(
     val className: String?,
     val students: List<KeyStudent>?,
     val sheet: BundleSheet?,
+    /** Whether students can see the results yet; absent from a website older than this app. */
+    val publish: PublishInfo? = null,
 )
+
+/** When students may see an exam's results, as the website says it: [at] the publish time (ISO), null when none is set. */
+data class PublishInfo(val at: String?)
+
+/** As [com.omrscanner.app.data.db.ExamEntity.pyPublishAt] keeps it: 0 when hidden, the time when set, null when not said. */
+fun PublishInfo?.toPublishAt(): Long? = when {
+    this == null -> null
+    at == null -> 0L
+    else -> runCatching { Instant.parse(at).toEpochMilli() }.getOrNull()
+}
+
+/** A result to take off the website: the set, roll and scan time it went with (the website removes only that scan). */
+data class GoneRow(val setCode: String, val rollNumber: String, val scannedAt: Long)
 
 /**
  * One scanned sheet as the results feed takes it, keyed on the website by (exam, set code, roll), so
@@ -73,8 +90,13 @@ data class ResultRow(
     val scannedAt: Long,
 )
 
-data class ResultsRequest(val examCode: String, val token: String, val results: List<ResultRow>)
-data class ResultsResponse(val saved: Int?, val inserted: Int?, val updated: Int?)
+data class ResultsRequest(val examCode: String, val token: String, val results: List<ResultRow>, val removed: List<GoneRow> = emptyList())
+
+/** [removed] is absent from a website older than this app, which doesn't take removals: they wait. */
+data class ResultsResponse(val saved: Int?, val inserted: Int?, val updated: Int?, val removed: Int? = null, val publish: PublishInfo? = null)
+
+data class PublishRequest(val examCode: String, val token: String, val publish: Boolean)
+data class PublishResponse(val publish: PublishInfo?)
 private data class ErrorBody(val error: String?)
 
 /**
@@ -165,6 +187,7 @@ object PythagorasImport {
             pyToken = link.token,
             marksRight = b.marksCorrect?.takeIf { it > 0 } ?: 1.0,
             marksWrong = abs(b.marksWrong ?: 0.0),
+            pyPublishAt = b.publish.toPublishAt(),
         )
         if (!SheetLayout.fits(exam.layout())) {
             throw PythagorasException("Exam $code has $n questions of $o choices: too many for one OMR sheet (at most ${SheetLayout.maxQuestions(exam.layout())} fit).")
@@ -222,6 +245,7 @@ object PythagorasImport {
 private interface PythagorasService {
     @GET suspend fun keys(@Url url: String, @Query("examCode") examCode: String, @Query("token") token: String): KeyBundle
     @POST suspend fun results(@Url url: String, @Body body: ResultsRequest): ResultsResponse
+    @POST suspend fun publish(@Url url: String, @Body body: PublishRequest): PublishResponse
 }
 
 /**
@@ -241,11 +265,18 @@ class PythagorasApi {
         service.keys("${link.server}/api/omr/keys", link.examCode, link.token)
     }
 
-    suspend fun sendResults(server: String, examCode: String, token: String, rows: List<ResultRow>): ResultsResponse = call(server, examCode, sending = true) {
-        service.results("$server/api/omr/results", ResultsRequest(examCode, token, rows))
-    }
+    /** Puts [rows] on the website (each replacing its set and roll's earlier result) and takes the [removed] ones off. */
+    suspend fun sendResults(server: String, examCode: String, token: String, rows: List<ResultRow>, removed: List<GoneRow> = emptyList()): ResultsResponse =
+        call(server, examCode, sending = true) { service.results("$server/api/omr/results", ResultsRequest(examCode, token, rows, removed)) }
 
-    private suspend fun <T> call(server: String, code: String, sending: Boolean, block: suspend () -> T): T {
+    /** Publishes the exam's results for students now ([on]), or hides them again. Says how they stand after. */
+    suspend fun publish(server: String, examCode: String, token: String, on: Boolean): PublishInfo =
+        call(server, examCode, sending = true, missing = "${host(server)} can't publish results from the app yet. Publish them on the website's OMR উত্তর page.") {
+            service.publish("$server/api/omr/publish", PublishRequest(examCode, token, on)).publish ?: PublishInfo(null)
+        }
+
+    /** [missing]: what to say when the website has no such address at all (it's older than this app). */
+    private suspend fun <T> call(server: String, code: String, sending: Boolean, missing: String? = null, block: suspend () -> T): T {
         val site = host(server)
         return try {
             block()
@@ -256,7 +287,7 @@ class PythagorasApi {
                     400 -> if (sending) "The website refused the results ($error)." else "Enter both the Exam ID and the token."
                     401 -> "Wrong token for exam $code. Copy it again from the Sync QR card."
                     404 -> when {
-                        error == null -> "$site doesn't have the Pythagoras answer-key feed. Check the website address."
+                        error == null -> missing ?: "$site doesn't have the Pythagoras answer-key feed. Check the website address."
                         sending -> "Exam $code isn't on $site any more."
                         else -> "No exam “$code” on $site. Exam IDs are case-sensitive."
                     }

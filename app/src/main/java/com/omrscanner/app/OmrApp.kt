@@ -55,8 +55,8 @@ class AppContainer(context: Context) {
     /** Puts each marked sheet of a Pythagoras exam on the website by itself, for the students' result page. */
     val sync = ResultSync(
         bundles,
-        send = { server, code, token, rows -> pythagoras.sendResults(server, code, token, rows) },
-        markSent = exams::markSent,
+        send = { server, code, token, rows, removed -> pythagoras.sendResults(server, code, token, rows, removed) },
+        record = { examId, sent, gone, response, at -> exams.recordSent(examId, sent, gone, response, at) },
         scope = appScope,
     )
 

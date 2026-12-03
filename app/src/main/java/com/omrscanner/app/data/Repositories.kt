@@ -8,6 +8,7 @@ import com.omrscanner.app.data.db.AppDatabase
 import com.omrscanner.app.data.db.DocPageEntity
 import com.omrscanner.app.data.db.DocumentEntity
 import com.omrscanner.app.data.db.ExamEntity
+import com.omrscanner.app.data.db.RemovalEntity
 import com.omrscanner.app.data.db.SheetEntity
 import com.omrscanner.app.data.db.StudentEntity
 import com.omrscanner.app.data.lecturer.LecturerPaper
@@ -16,6 +17,7 @@ import com.omrscanner.app.data.pythagoras.PythagorasException
 import com.omrscanner.app.data.pythagoras.PythagorasExam
 import com.omrscanner.app.data.pythagoras.PythagorasImport
 import com.omrscanner.app.data.pythagoras.ResultRow
+import com.omrscanner.app.data.pythagoras.ResultsResponse
 import com.omrscanner.app.docs.ImageOps
 import com.omrscanner.app.omr.KeyCodec
 import com.omrscanner.app.omr.MarkCodec
@@ -30,8 +32,13 @@ import java.io.File
 class ExamRepository(private val db: AppDatabase, private val files: FileStore) {
     private val dao = db.exams()
 
-    val bundles: Flow<List<ExamBundle>> = combine(dao.exams(), dao.students(), dao.keys(), dao.sheets()) { exams, students, keys, sheets ->
-        exams.map { e -> ExamBundle(e, students.filter { it.examId == e.id }, keys.filter { it.examId == e.id }, sheets.filter { it.examId == e.id }) }
+    val bundles: Flow<List<ExamBundle>> = combine(dao.exams(), dao.students(), dao.keys(), dao.sheets(), dao.removals()) { exams, students, keys, sheets, removals ->
+        exams.map { e ->
+            ExamBundle(
+                e, students.filter { it.examId == e.id }, keys.filter { it.examId == e.id }, sheets.filter { it.examId == e.id },
+                removals.filter { it.examId == e.id },
+            )
+        }
     }
 
     /** A new exam with its students, and an empty key for each of [sets] (or the one key, without set codes). */
@@ -85,7 +92,8 @@ class ExamRepository(private val db: AppDatabase, private val files: FileStore) 
 
     suspend fun delete(examId: Long) {
         dao.sheetsFor(examId).forEach { files.delete(it.imagePath) }
-        dao.clearSheets(examId); dao.clearKeys(examId); dao.clearStudents(examId); dao.deleteExam(examId)
+        // an exam deleted from the phone keeps its results on the website: only its sheets here go
+        dao.clearSheets(examId); dao.clearKeys(examId); dao.clearStudents(examId); dao.clearRemovals(examId); dao.deleteExam(examId)
     }
 
     suspend fun saveKey(examId: Long, set: String, key: IntArray, source: String?, edited: Boolean) {
@@ -113,7 +121,14 @@ class ExamRepository(private val db: AppDatabase, private val files: FileStore) 
     }
 
     /** Saves a sheet changed in review. A changed sheet goes to Lecturer.bd again with the next upload. */
-    suspend fun updateSheet(s: SheetEntity) = dao.updateSheet(s.copy(uploadedAt = null))
+    suspend fun updateSheet(s: SheetEntity) = db.withTransaction { dao.updateSheet(s.copy(uploadedAt = null).keepingSent()) }
+
+    /**
+     * This sheet with what the website holds for it as the database has it now: a screen's copy may be from
+     * before a send, and saving it mustn't forget a result that's on the website.
+     */
+    private suspend fun SheetEntity.keepingSent(): SheetEntity =
+        dao.sheet(id)?.let { cur -> copy(sentSet = cur.sentSet, sentRoll = cur.sentRoll, sentScannedAt = cur.sentScannedAt) } ?: this
 
     /** Records that these sheets, as they are now, are on Lecturer.bd. */
     suspend fun markUploaded(ids: List<Long>, at: Long) { if (ids.isNotEmpty()) dao.markUploaded(ids, at) }
@@ -123,11 +138,24 @@ class ExamRepository(private val db: AppDatabase, private val files: FileStore) 
      * now. A sheet that changed while it was on its way (a bubble fixed, its roll or set, its set's answer key)
      * isn't, so it goes again.
      */
-    suspend fun markSent(examId: Long, sent: Map<Long, ResultRow>, at: Long) = db.withTransaction {
+    suspend fun markSent(examId: Long, sent: Map<Long, ResultRow>, at: Long) = recordSent(examId, sent, emptyList(), null, at)
+
+    /**
+     * Records what one request to the Pythagoras website did: which of [sent] are there as they are now (see
+     * [markSent]), which [gone] results it took off (only when [response] says it took removals: a website older
+     * than this app doesn't, so they wait), and whether the results are published, as it said.
+     */
+    suspend fun recordSent(examId: Long, sent: Map<Long, ResultRow>, gone: List<Gone>, response: ResultsResponse?, at: Long) = db.withTransaction {
         val e = dao.exam(examId) ?: return@withTransaction
-        val now = ExamBundle(e, dao.studentsFor(examId), dao.keysFor(examId), dao.sheetsFor(examId))
-        markUploaded(now.unchangedSince(sent), at)
+        val r = SentRecord.of(ExamBundle(e, dao.studentsFor(examId), dao.keysFor(examId), dao.sheetsFor(examId)), sent, gone, response)
+        r.sentAs.forEach { (id, row) -> dao.markSentAs(id, at, row.setCode, row.rollNumber, row.scannedAt) }
+        if (r.removalsDone.isNotEmpty()) dao.deleteRemovals(r.removalsDone)
+        r.nothingThere.forEach { dao.clearSentAs(it) }
+        r.publishAt?.let { dao.setPublishAt(examId, it) }
     }
+
+    /** Whether students can see the exam's results, as the website just said: 0 hidden, else from that time. */
+    suspend fun setPublishAt(examId: Long, at: Long) = dao.setPublishAt(examId, at)
 
     /** The students exactly as given (rolls already as the sheet's roll grid reads them), replacing the list. */
     suspend fun setRoster(examId: Long, roster: List<RosterEntry>) {
@@ -214,11 +242,19 @@ class ExamRepository(private val db: AppDatabase, private val files: FileStore) 
             rollAlt = r.rollAlt, setAlt = r.setAlt, tilt = r.tilt, rotation = r.rotation, imagePath = path,
             approved = false, scannedAt = System.currentTimeMillis(), uploadedAt = null,
         )
-        dao.updateSheet(s)
-        s
+        db.withTransaction { s.keepingSent().also { dao.updateSheet(it) } }
     }
 
-    suspend fun deleteSheet(s: SheetEntity) { files.delete(s.imagePath); dao.deleteSheet(s.id) }
+    /** Deletes a scanned sheet. If its result is on the Pythagoras website, it's taken off there too, as soon as the website can be reached. */
+    suspend fun deleteSheet(s: SheetEntity) {
+        files.delete(s.imagePath)
+        db.withTransaction {
+            val cur = dao.sheet(s.id) ?: return@withTransaction
+            val set = cur.sentSet; val roll = cur.sentRoll
+            if (set != null && roll != null) dao.insertRemoval(RemovalEntity(examId = cur.examId, setCode = set, roll = roll, scannedAt = cur.sentScannedAt ?: cur.scannedAt))
+            dao.deleteSheet(cur.id)
+        }
+    }
 
     /** results_<exam>.csv: roll, name, set, marks, percent, then one column per question. */
     suspend fun exportCsv(b: ExamBundle): File = withContext(Dispatchers.IO) {

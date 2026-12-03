@@ -111,6 +111,15 @@ class ScreensTest {
         ExamContent(weeklyAllSent, false, false, none, none, none, none, none, {}, none, none, none, none)
     }
 
+    /** All on the website, but students can't see them yet: step 5 offers to publish. */
+    @Test fun examFromPythagorasNotPublished() = shot("3-exam-pythagoras-not-published") {
+        ExamContent(weeklyAllSent.copy(exam = weeklyAllSent.exam.copy(pyPublishAt = 0L)), false, false, none, none, none, none, none, {}, none, none, none, none)
+    }
+
+    @Test fun examFromPythagorasPublished() = shot("3-exam-pythagoras-published") {
+        ExamContent(weeklyAllSent.copy(exam = weeklyAllSent.exam.copy(pyPublishAt = 1_000L)), false, false, none, none, none, none, none, {}, none, none, none, none)
+    }
+
     @Test fun examWithoutClassList() = shot("3-exam-no-class-list") { ExamContent(openClass, false, false, none, none, none, none, none, {}, none, none, none, none) }
 
     @Test fun examWithResults() = shot("3-exam") { ExamContent(physics, true, false, none, none, none, none, none, {}, none, none, none, none) }
@@ -212,14 +221,14 @@ class ScreensTest {
 
     @Test fun settingsSignedOut() = shot("9-settings") {
         SettingsContent(
-            SettingsState(false, "", "https://lecturer-nine.vercel.app", "https://pythagoras.bd", "Dhaka Ideal School", true, 25, 55, "", "1.5.0"), false,
+            SettingsState(false, "", "https://lecturer-nine.vercel.app", "https://pythagoras.bd", "Dhaka Ideal School", true, 25, 55, "", "1.6.0"), false,
             none, { _, _, _ -> }, none, {}, {}, {}, {}, {}, {}, {},
         )
     }
 
     @Test fun settingsSignedIn() = shot("9-settings-signed-in") {
         SettingsContent(
-            SettingsState(true, "Tanvir Ahmed", "https://lecturer-nine.vercel.app", "https://pythagoras.bd", "Dhaka Ideal School", true, 25, 55, "", "1.5.0"), false,
+            SettingsState(true, "Tanvir Ahmed", "https://lecturer-nine.vercel.app", "https://pythagoras.bd", "Dhaka Ideal School", true, 25, 55, "", "1.6.0"), false,
             none, { _, _, _ -> }, none, {}, {}, {}, {}, {}, {}, {},
         )
     }

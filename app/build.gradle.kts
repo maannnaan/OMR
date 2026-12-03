@@ -25,8 +25,8 @@ android {
         applicationId = "com.omrscanner.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 6
-        versionName = "1.5.0"
+        versionCode = 7
+        versionName = "1.6.0"
         vectorDrawables { useSupportLibrary = true }
     }
 
@@ -63,6 +63,8 @@ android {
 
 ksp {
     arg("room.generateKotlin", "true")
+    // each database version's layout, kept in git: the upgrade test checks one turns into the next
+    arg("room.schemaLocation", "$projectDir/schemas")
 }
 
 dependencies {
@@ -107,4 +109,5 @@ dependencies {
     testImplementation(libs.junit)
     // The real detector and reader run on simulated photos in the unit tests (OmrSimulationTest)
     testImplementation(libs.opencv.desktop)
+    testImplementation(libs.sqlite.jdbc)
 }

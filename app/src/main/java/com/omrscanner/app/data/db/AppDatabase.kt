@@ -10,10 +10,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 @Database(
     entities = [
         ExamEntity::class, StudentEntity::class, AnswerKeyEntity::class, SheetEntity::class,
-        DocumentEntity::class, DocPageEntity::class,
+        DocumentEntity::class, DocPageEntity::class, RemovalEntity::class,
     ],
-    version = 3,
-    exportSchema = false,
+    version = 4,
+    exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun exams(): ExamDao
@@ -41,9 +41,30 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * 3 → 4: what the Pythagoras website holds for each sheet (so a deleted or corrected sheet's result can be
+         * taken off it), deleted sheets' results waiting to be taken off, and whether an exam's results are
+         * published. A sheet already sent and unchanged since holds its own set, roll and scan time there.
+         * Keeps every exam and scan. The statements are a list so the upgrade test runs exactly these.
+         */
+        val MIGRATION_3_4_SQL = listOf(
+            "ALTER TABLE sheets ADD COLUMN sentSet TEXT",
+            "ALTER TABLE sheets ADD COLUMN sentRoll TEXT",
+            "ALTER TABLE sheets ADD COLUMN sentScannedAt INTEGER",
+            "ALTER TABLE exams ADD COLUMN pyPublishAt INTEGER",
+            "CREATE TABLE IF NOT EXISTS `removals` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `examId` INTEGER NOT NULL, " +
+                "`setCode` TEXT NOT NULL, `roll` TEXT NOT NULL, `scannedAt` INTEGER NOT NULL)",
+            "CREATE INDEX IF NOT EXISTS `index_removals_examId` ON `removals` (`examId`)",
+            "UPDATE sheets SET sentSet = setCode, sentRoll = roll, sentScannedAt = scannedAt " +
+                "WHERE uploadedAt IS NOT NULL AND examId IN (SELECT id FROM exams WHERE pyExamCode IS NOT NULL)",
+        )
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) = MIGRATION_3_4_SQL.forEach { db.execSQL(it) }
+        }
+
         fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "omr.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .fallbackToDestructiveMigration()
                 .build()
                 .also { instance = it }

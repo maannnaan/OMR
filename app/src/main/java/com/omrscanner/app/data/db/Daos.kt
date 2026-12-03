@@ -33,11 +33,25 @@ interface ExamDao {
     @Insert suspend fun insertSheet(s: SheetEntity): Long
     @Update suspend fun updateSheet(s: SheetEntity)
     @Query("SELECT * FROM sheets WHERE examId = :examId") suspend fun sheetsFor(examId: Long): List<SheetEntity>
+    @Query("SELECT * FROM sheets WHERE id = :id") suspend fun sheet(id: Long): SheetEntity?
     @Query("DELETE FROM sheets WHERE id = :id") suspend fun deleteSheet(id: Long)
     @Query("DELETE FROM sheets WHERE examId = :examId") suspend fun clearSheets(examId: Long)
     @Query("UPDATE sheets SET uploadedAt = :at WHERE id IN (:ids)") suspend fun markUploaded(ids: List<Long>, at: Long)
     @Query("UPDATE sheets SET uploadedAt = NULL WHERE examId = :examId") suspend fun clearUploaded(examId: Long)
     @Query("UPDATE sheets SET uploadedAt = NULL WHERE examId = :examId AND setCode = :set") suspend fun clearUploadedForSet(examId: Long, set: String)
+
+    /** The sheet's result is on the Pythagoras website as [set], [roll] and [scannedAt], as of [at]. */
+    @Query("UPDATE sheets SET uploadedAt = :at, sentSet = :set, sentRoll = :roll, sentScannedAt = :scannedAt WHERE id = :id")
+    suspend fun markSentAs(id: Long, at: Long, set: String, roll: String, scannedAt: Long)
+    /** Nothing of this sheet's is on the website any more. */
+    @Query("UPDATE sheets SET sentSet = NULL, sentRoll = NULL, sentScannedAt = NULL WHERE id = :id") suspend fun clearSentAs(id: Long)
+    @Query("UPDATE exams SET pyPublishAt = :at WHERE id = :id") suspend fun setPublishAt(id: Long, at: Long)
+
+    @Query("SELECT * FROM removals ORDER BY id") fun removals(): Flow<List<RemovalEntity>>
+    @Insert suspend fun insertRemoval(r: RemovalEntity): Long
+    @Query("DELETE FROM removals WHERE id IN (:ids)") suspend fun deleteRemovals(ids: List<Long>)
+    @Query("DELETE FROM removals WHERE examId = :examId") suspend fun clearRemovals(examId: Long)
+    @Query("SELECT * FROM removals WHERE examId = :examId ORDER BY id") suspend fun removalsFor(examId: Long): List<RemovalEntity>
 }
 
 @Dao
