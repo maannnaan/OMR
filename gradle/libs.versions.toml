@@ -17,6 +17,8 @@ coroutines = "1.8.1"
 junit = "4.13.2"
 # OpenCV with desktop native libraries, for reading simulated sheet photos in the JVM tests
 opencvDesktop = "4.9.0-0"
+# SQLite for the JVM, so the database upgrade test runs the upgrade on a real database
+sqliteJdbc = "3.46.1.3"
 # 1.3.4, not 1.3.5: 1.3.5's plugin pulls the Kotlin Gradle plugin up to 2.0.21, past what ksp above supports
 paparazzi = "1.3.4"
 
@@ -50,6 +52,7 @@ retrofit-gson = { group = "com.squareup.retrofit2", name = "converter-gson", ver
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 opencv-desktop = { group = "org.openpnp", name = "opencv", version.ref = "opencvDesktop" }
+sqlite-jdbc = { group = "org.xerial", name = "sqlite-jdbc", version.ref = "sqliteJdbc" }
 kotlinx-coroutines-play-services = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-play-services", version.ref = "coroutines" }
 
 [plugins]
