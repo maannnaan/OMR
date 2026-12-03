@@ -285,7 +285,12 @@ fun OmrScanScreen(vm: AppViewModel, nav: NavController, examId: Long, replace: L
 
     ScanOverlay(
         title = if (old != null) "Scan again: ${b.nameOf(old)}" else b.exam.title,
-        count = if (old != null) "Its new reading replaces the old one" else b.scannedText() + if (b.noKey) " · no answer key yet" else "",
+        // on a Pythagoras exam, how many of them are on the website already: they go up by themselves
+        count = if (old != null) "Its new reading replaces the old one" else b.scannedText() + when {
+            b.noKey -> " · no answer key yet"
+            b.fromPythagoras -> " · ${b.uploadedCount} on Pythagoras"
+            else -> ""
+        },
         status = engine.status, color = engine.color, corners = engine.corners, frame = engine.frame,
         result = last, sheetFound = engine.corners != null,
         onClose = { nav.popBackStack() },

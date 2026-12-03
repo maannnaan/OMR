@@ -80,9 +80,10 @@ private data class ErrorBody(val error: String?)
 /**
  * A call to Pythagoras that failed, said so a teacher can act on it. [canWait]: the exam itself is fine but
  * its answers can't be had right now (no internet, or none on the website yet), so its sheets can be
- * scanned now and marked when the answers come.
+ * scanned now and marked when the answers come. [retry]: the same call may well work in a while (no
+ * internet, the website busy or down), unlike one the website refused (a wrong token, say).
  */
-class PythagorasException(message: String, val canWait: Boolean = false) : Exception(message)
+class PythagorasException(message: String, val canWait: Boolean = false, val retry: Boolean = false) : Exception(message)
 
 /** The website, without a trailing slash, and with https:// (http:// for a computer on the same network). */
 fun normalizeServer(v: String): String {
@@ -262,6 +263,7 @@ class PythagorasApi {
                     413 -> "Too many results at once. Send them again."
                     else -> "$site answered with an error (${e.code()}). Try again in a moment."
                 },
+                retry = e.code() == 413 || e.code() == 429 || e.code() >= 500,
             )
         } catch (e: Exception) {
             // Retrofit's Gson converter lets the JSON reader's own errors out as they are: a page that isn't JSON is a
@@ -270,7 +272,7 @@ class PythagorasApi {
                 throw PythagorasException("$site didn't answer like the Pythagoras website. Check the website address.")
             }
             if (e !is IOException) throw e
-            throw PythagorasException("Can't reach $site. Check the internet connection and the website address.", canWait = !sending)
+            throw PythagorasException("Can't reach $site. Check the internet connection and the website address.", canWait = !sending, retry = true)
         }
     }
 }

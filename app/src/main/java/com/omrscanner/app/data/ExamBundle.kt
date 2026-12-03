@@ -127,6 +127,30 @@ data class ExamBundle(
     val toUpload: List<SheetEntity> get() = sheets.filter { it.uploadedAt == null && !needsCheck(it) && !waiting(it) }
     val uploadedCount: Int get() = sheets.count { it.uploadedAt != null }
 
+    /**
+     * Whether a sheet's answer key is settled, so the marks made with it are final: every answer is filled in,
+     * or the key came from the Pythagoras website as it is. One still being typed in isn't, so marks made
+     * with half a key don't go out to the students.
+     */
+    fun keySettled(s: SheetEntity): Boolean {
+        val k = key(s.setCode) ?: return false
+        if (k.none { it < 0 }) return true
+        val row = keyRows.firstOrNull { it.setCode == (if (exam.setCode) s.setCode else NO_SET) } ?: return false
+        return !row.edited && row.source != null && row.source == exam.pyExamCode
+    }
+
+    /**
+     * What goes to the Pythagoras website by itself now: the sheets ready to send whose answer key is settled
+     * and whose roll is read in full. The rest of [toUpload] goes when the teacher sends it.
+     */
+    val toSendNow: List<SheetEntity> get() = if (!fromPythagoras) emptyList() else toUpload.filter { keySettled(it) && resultRow(it) != null }
+
+    /**
+     * Of the sheets whose results were sent ([sent]: a sheet → the result that went), the ones still as they
+     * were: a sheet changed on the way (a bubble fixed, its roll or set, its set's answer key) has to go again.
+     */
+    fun unchangedSince(sent: Map<Long, ResultRow>): List<Long> = sheets.filter { s -> sent[s.id]?.let { it == resultRow(s) } == true }.map { it.id }
+
     val percents: List<Double> get() = pointsList.map { percentOf(it) }
     val average: String get() = percents.takeIf { it.isNotEmpty() }?.let { "${it.average().toInt()}%" } ?: "—"
 

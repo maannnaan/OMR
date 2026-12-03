@@ -37,6 +37,7 @@ interface ExamDao {
     @Query("DELETE FROM sheets WHERE examId = :examId") suspend fun clearSheets(examId: Long)
     @Query("UPDATE sheets SET uploadedAt = :at WHERE id IN (:ids)") suspend fun markUploaded(ids: List<Long>, at: Long)
     @Query("UPDATE sheets SET uploadedAt = NULL WHERE examId = :examId") suspend fun clearUploaded(examId: Long)
+    @Query("UPDATE sheets SET uploadedAt = NULL WHERE examId = :examId AND setCode = :set") suspend fun clearUploadedForSet(examId: Long, set: String)
 }
 
 @Dao
