@@ -23,6 +23,7 @@ import com.omrscanner.app.omr.MarkCodec
 import com.omrscanner.app.omr.NO_SET
 import com.omrscanner.app.omr.SheetPdf
 import com.omrscanner.app.omr.layout
+import com.omrscanner.app.data.pythagoras.ResultSync
 import com.omrscanner.app.ui.exams.AnalysisContent
 import com.omrscanner.app.ui.exams.AnswerKeyContent
 import com.omrscanner.app.ui.exams.ExamContent
@@ -64,6 +65,7 @@ class ScreensTest {
     private val math = Samples.bundle(4, "Higher Math quiz", 20, listOf("101"), keyed = true, scanned = 20)
     private val weekly = Samples.bundle(5, "Physics weekly test", 26, listOf("001", "002", "003"), keyed = true, scanned = 20, pythagoras = "PHY-W12", uploaded = 12, marksWrong = 0.25)
     private val openClass = Samples.bundle(6, "Model test · Chemistry", 0, listOf("001", "002"), keyed = true, scanned = 8, pythagoras = "CHEM-M3")
+    private val weeklyAllSent = Samples.bundle(9, "Physics weekly test", 26, listOf("001", "002", "003"), keyed = true, scanned = 20, pythagoras = "PHY-W12", uploaded = 20, marksWrong = 0.25)
     private val none: () -> Unit = {}
 
     @Test fun home() = shot("1-home") { ExamsContent(listOf(weekly, physics, chemistry, biology, math), {}, none, none) }
@@ -96,6 +98,18 @@ class ScreensTest {
     }
 
     @Test fun examFromPythagoras() = shot("3-exam-pythagoras") { ExamContent(weekly, false, false, none, none, none, none, none, {}, none, none, none, none) }
+
+    /** Results go to the website by themselves; without internet they wait, and say so. */
+    @Test fun examFromPythagorasOffline() = shot("3-exam-pythagoras-offline") {
+        ExamContent(
+            weekly, false, false, none, none, none, none, none, {}, none, none, none, none,
+            sending = ResultSync.State.Waiting(8, "Can't reach pythagoras.bd. Check the internet connection and the website address."),
+        )
+    }
+
+    @Test fun examFromPythagorasAllSent() = shot("3-exam-pythagoras-sent") {
+        ExamContent(weeklyAllSent, false, false, none, none, none, none, none, {}, none, none, none, none)
+    }
 
     @Test fun examWithoutClassList() = shot("3-exam-no-class-list") { ExamContent(openClass, false, false, none, none, none, none, none, {}, none, none, none, none) }
 
@@ -198,14 +212,14 @@ class ScreensTest {
 
     @Test fun settingsSignedOut() = shot("9-settings") {
         SettingsContent(
-            SettingsState(false, "", "https://lecturer-nine.vercel.app", "https://pythagoras.bd", "Dhaka Ideal School", true, 25, 55, "", "1.4.0"), false,
+            SettingsState(false, "", "https://lecturer-nine.vercel.app", "https://pythagoras.bd", "Dhaka Ideal School", true, 25, 55, "", "1.5.0"), false,
             none, { _, _, _ -> }, none, {}, {}, {}, {}, {}, {}, {},
         )
     }
 
     @Test fun settingsSignedIn() = shot("9-settings-signed-in") {
         SettingsContent(
-            SettingsState(true, "Tanvir Ahmed", "https://lecturer-nine.vercel.app", "https://pythagoras.bd", "Dhaka Ideal School", true, 25, 55, "", "1.4.0"), false,
+            SettingsState(true, "Tanvir Ahmed", "https://lecturer-nine.vercel.app", "https://pythagoras.bd", "Dhaka Ideal School", true, 25, 55, "", "1.5.0"), false,
             none, { _, _, _ -> }, none, {}, {}, {}, {}, {}, {}, {},
         )
     }

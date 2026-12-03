@@ -18,6 +18,7 @@ import com.omrscanner.app.data.lecturer.LecturerException
 import com.omrscanner.app.data.lecturer.UploadSheet
 import com.omrscanner.app.data.pythagoras.PythagorasException
 import com.omrscanner.app.data.pythagoras.PythagorasImport
+import com.omrscanner.app.data.pythagoras.ResultSync
 import com.omrscanner.app.data.pythagoras.SyncLink
 import com.omrscanner.app.data.pythagoras.host
 import com.omrscanner.app.ui.components.plural
@@ -47,7 +48,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val settings = c.settings
     val files = c.files
 
-    val bundles: StateFlow<List<ExamBundle>> = c.exams.bundles.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val bundles: StateFlow<List<ExamBundle>> = c.bundles
+    /** How each Pythagoras exam's results stand on their way to the website (none: all there, or none to send). */
+    val sending: StateFlow<Map<Long, ResultSync.State>> = c.sync.states
     val documents: StateFlow<List<DocWithPages>> = c.docs.documents.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     fun toast(msg: String) = Toast.makeText(getApplication(), msg, Toast.LENGTH_SHORT).show()
@@ -220,29 +223,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun today() = SimpleDateFormat("MMM d", Locale.getDefault()).format(Date())
 
     /**
-     * Sends the exam's checked sheets that the website doesn't have yet, then says what happened. The website
-     * keeps one result per set code and roll, so a sheet sent again replaces its earlier result.
+     * Sends the exam's checked sheets that the website doesn't have yet now, as the teacher asked (they go by
+     * themselves too, see [ResultSync]), then says what happened. The website keeps one result per set code
+     * and roll, so a sheet sent again replaces its earlier result.
      */
     fun sendToPythagoras(b: ExamBundle, done: (String?) -> Unit) = viewModelScope.launch {
-        val e = b.exam
-        val server = e.pyServer; val code = e.pyExamCode; val token = e.pyToken
-        if (server == null || code == null || token == null) return@launch done(null)
-        val ready = b.toUpload.mapNotNull { s -> b.resultRow(s)?.let { s to it } }
-        if (ready.isEmpty()) { toast("Nothing new to send"); return@launch done(null) }
-        var sent = 0
-        try {
-            ready.chunked(500).forEach { batch ->
-                withContext(Dispatchers.IO) { c.pythagoras.sendResults(server, code, token, batch.map { it.second }) }
-                c.exams.markUploaded(batch.map { it.first.id }, System.currentTimeMillis())
-                sent += batch.size
-            }
-            done(
-                "${plural(sent, "result")} sent to ${host(server)}.\n\n" +
-                    "Students see theirs at ${host(server)}/result with the Exam ID $code, their set code and roll, once the exam's results are published on the website.",
+        val site = b.exam.pyServer?.let { host(it) } ?: "the website"
+        when (val r = c.sync.sendNow(b.exam.id)) {
+            ResultSync.Outcome.Nothing -> { toast("Nothing new to send"); done(null) }
+            is ResultSync.Outcome.Failed -> { toast(r.message); done(null) }
+            is ResultSync.Outcome.Sent -> done(
+                "${plural(r.count, "result")} sent to $site.\n\n" +
+                    "Students see theirs at $site/result with the Exam ID ${b.exam.pyExamCode}, their set code and roll, once the exam's results are published on the website.",
             )
-        } catch (ex: Exception) {
-            toast(ex.message ?: "Couldn't send the results")
-            done(if (sent > 0) "$sent results were sent before the connection failed. Send again for the rest." else null)
         }
     }
 

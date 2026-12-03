@@ -1,6 +1,7 @@
 package com.omrscanner.app.data
 
 import android.net.Uri
+import androidx.room.withTransaction
 import com.omrscanner.app.data.bank.Paper
 import com.omrscanner.app.data.db.AnswerKeyEntity
 import com.omrscanner.app.data.db.AppDatabase
@@ -14,6 +15,7 @@ import com.omrscanner.app.data.lecturer.RosterEntry
 import com.omrscanner.app.data.pythagoras.PythagorasException
 import com.omrscanner.app.data.pythagoras.PythagorasExam
 import com.omrscanner.app.data.pythagoras.PythagorasImport
+import com.omrscanner.app.data.pythagoras.ResultRow
 import com.omrscanner.app.docs.ImageOps
 import com.omrscanner.app.omr.KeyCodec
 import com.omrscanner.app.omr.MarkCodec
@@ -51,6 +53,8 @@ class ExamRepository(private val db: AppDatabase, private val files: FileStore) 
     suspend fun update(exam: ExamEntity) {
         val old = dao.exam(exam.id)
         dao.updateExam(exam)
+        // two answers on one question now counted differently: a Pythagoras exam's marks go to the website again
+        if (old != null && exam.pyExamCode != null && old.doubleRule != exam.doubleRule) dao.clearUploaded(exam.id)
         if (old != null && (old.questions != exam.questions || old.options != exam.options)) {
             val keys = dao.keysFor(exam.id).map { it.copy(answers = KeyCodec.encode(KeyCodec.fit(KeyCodec.decode(it.answers), exam.questions, exam.options)), source = null) }
             dao.upsertKeys(keys)
@@ -84,8 +88,12 @@ class ExamRepository(private val db: AppDatabase, private val files: FileStore) 
         dao.clearSheets(examId); dao.clearKeys(examId); dao.clearStudents(examId); dao.deleteExam(examId)
     }
 
-    suspend fun saveKey(examId: Long, set: String, key: IntArray, source: String?, edited: Boolean) =
+    suspend fun saveKey(examId: Long, set: String, key: IntArray, source: String?, edited: Boolean) {
         dao.upsertKeys(listOf(AnswerKeyEntity(examId, set, KeyCodec.encode(key), source, edited)))
+        // the marks made with it change, so on a Pythagoras exam that set's sheets go to the website again
+        val e = dao.exam(examId) ?: return
+        if (e.pyExamCode != null) { if (e.setCode) dao.clearUploadedForSet(examId, set) else dao.clearUploaded(examId) }
+    }
 
     suspend fun deleteKey(examId: Long, set: String) = dao.deleteKey(examId, set)
 
@@ -109,6 +117,17 @@ class ExamRepository(private val db: AppDatabase, private val files: FileStore) 
 
     /** Records that these sheets, as they are now, are on Lecturer.bd. */
     suspend fun markUploaded(ids: List<Long>, at: Long) { if (ids.isNotEmpty()) dao.markUploaded(ids, at) }
+
+    /**
+     * Records which of [sent] (a sheet → the result that went for it) are on the Pythagoras website as they are
+     * now. A sheet that changed while it was on its way (a bubble fixed, its roll or set, its set's answer key)
+     * isn't, so it goes again.
+     */
+    suspend fun markSent(examId: Long, sent: Map<Long, ResultRow>, at: Long) = db.withTransaction {
+        val e = dao.exam(examId) ?: return@withTransaction
+        val now = ExamBundle(e, dao.studentsFor(examId), dao.keysFor(examId), dao.sheetsFor(examId))
+        markUploaded(now.unchangedSince(sent), at)
+    }
 
     /** The students exactly as given (rolls already as the sheet's roll grid reads them), replacing the list. */
     suspend fun setRoster(examId: Long, roster: List<RosterEntry>) {

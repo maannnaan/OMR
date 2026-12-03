@@ -54,6 +54,8 @@ import androidx.navigation.NavController
 import com.omrscanner.app.data.ExamBundle
 import com.omrscanner.app.data.db.ExamEntity
 import com.omrscanner.app.data.db.SheetEntity
+import com.omrscanner.app.data.pythagoras.ResultSync
+import com.omrscanner.app.data.pythagoras.host
 import com.omrscanner.app.omr.Layout
 import com.omrscanner.app.omr.SheetLayout
 import com.omrscanner.app.omr.labelsFor
@@ -106,8 +108,11 @@ fun ExamBundle.meta(): String = buildList {
 /** "18 of 28 scanned", or "18 scanned" when there's no class list to count against. */
 fun ExamBundle.scannedText(): String = if (openRoll) "${sheets.size} scanned" else "${sheets.size} of $total scanned"
 
-/** How an exam stands, in a few words: what its card on Home says, put as the thing to do next. */
-fun ExamBundle.status(): Pair<String, Tone> = when {
+/**
+ * How an exam stands, in a few words: what its card on Home says, put as the thing to do next. [sending]: how
+ * its results stand on their way to Pythagoras, which sends them by itself.
+ */
+fun ExamBundle.status(sending: ResultSync.State? = null): Pair<String, Tone> = when {
     noKey && fromPythagoras -> "Get the answers from Pythagoras" to Tone.WARN
     noKey && sheets.isEmpty() -> "Add the answer key" to Tone.WARN
     noKey -> "${plural(sheets.size, "sheet")} waiting for the answer key" to Tone.WARN
@@ -115,6 +120,9 @@ fun ExamBundle.status(): Pair<String, Tone> = when {
     reviewCount > 0 -> "${plural(reviewCount, "sheet")} to check" to Tone.WARN
     waitingCount > 0 -> "${plural(waitingCount, "sheet")} waiting for the answer key" to Tone.WARN
     sheets.isEmpty() -> "Ready to scan" to Tone.NEUTRAL
+    sending is ResultSync.State.Waiting -> "${plural(sending.count, "result")} waiting for internet" to Tone.WARN
+    sending is ResultSync.State.Refused -> "Results not sent: open to see why" to Tone.BAD
+    fromPythagoras && toSendNow.isNotEmpty() -> "Sending ${plural(toSendNow.size, "result")}…" to Tone.NEUTRAL
     // the card's tag says where they go
     (fromLecturer || fromPythagoras) && toUpload.isNotEmpty() -> "Send ${plural(toUpload.size, "result")}" to Tone.WARN
     else -> "${plural(sheets.size, "sheet")} scanned · average $average" to Tone.GOOD
@@ -125,12 +133,14 @@ fun ExamBundle.status(): Pair<String, Tone> = when {
 @Composable
 fun ExamsScreen(vm: AppViewModel, nav: NavController) {
     val bundles by vm.bundles.collectAsStateWithLifecycle()
+    val sending by vm.sending.collectAsStateWithLifecycle()
     ExamsContent(
         bundles,
         onOpen = { nav.navigate(Routes.exam(it)) },
         onNew = { nav.navigate(Routes.NEW_EXAM) },
         onSettings = { nav.navigate(Routes.SETTINGS) },
         onDocs = { nav.navigate(Routes.DOCS) },
+        sending = sending,
     )
 }
 
@@ -139,14 +149,17 @@ fun ExamsScreen(vm: AppViewModel, nav: NavController) {
  * steps. The document scanner is a separate tool, at the end.
  */
 @Composable
-fun ExamsContent(bundles: List<ExamBundle>, onOpen: (Long) -> Unit, onNew: () -> Unit, onSettings: () -> Unit, onDocs: () -> Unit = {}) {
+fun ExamsContent(
+    bundles: List<ExamBundle>, onOpen: (Long) -> Unit, onNew: () -> Unit, onSettings: () -> Unit, onDocs: () -> Unit = {},
+    sending: Map<Long, ResultSync.State> = emptyMap(),
+) {
     Screen(
         title = "My exams",
         actions = { IconButton(onClick = onSettings) { Icon(Icons.Outlined.Settings, contentDescription = "Settings", tint = Ink) } },
         bottom = { PrimaryButton("New exam", onNew, icon = Icons.Outlined.Add) },
     ) {
         if (bundles.isEmpty()) item { HowItWorks() }
-        items(bundles, key = { it.exam.id }) { b -> ExamCard(b) { onOpen(b.exam.id) } }
+        items(bundles, key = { it.exam.id }) { b -> ExamCard(b, sending[b.exam.id]) { onOpen(b.exam.id) } }
         item { SectionTitle("Other tools") }
         item { ChoiceCard(Icons.Outlined.DocumentScanner, "Scan documents", "Papers and ID cards, saved as PDF", onDocs) }
     }
@@ -176,8 +189,8 @@ private fun HowItWorks() {
 }
 
 @Composable
-private fun ExamCard(b: ExamBundle, onClick: () -> Unit) {
-    val (status, tone) = b.status()
+private fun ExamCard(b: ExamBundle, sending: ResultSync.State?, onClick: () -> Unit) {
+    val (status, tone) = b.status(sending)
     AppCard(onClick = onClick, padding = 16.dp) {
         Text(b.exam.title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(b.meta(), fontSize = 14.sp, color = Muted, modifier = Modifier.padding(top = 2.dp))
@@ -196,6 +209,9 @@ private fun ExamCard(b: ExamBundle, onClick: () -> Unit) {
 }
 
 // ── New exam: first where it comes from, then (when made here) its sheet ──
+
+/** The most question sets an exam made here can have: their codes are 3 digits, 101 upwards. */
+private const val MAX_SETS = 899
 
 @Composable
 fun NewExamScreen(vm: AppViewModel, nav: NavController) {
@@ -263,12 +279,13 @@ fun MakeExamContent(
     var options by rememberSaveable { mutableIntStateOf(4) }
     var letters by rememberSaveable { mutableStateOf("ABC") }
     var students by rememberSaveable { mutableStateOf("30") }
-    var sets by rememberSaveable { mutableIntStateOf(1) }
+    var sets by rememberSaveable { mutableStateOf("1") }
     var tried by rememberSaveable { mutableStateOf(false) }
     val q = questions.toIntOrNull()
     val s = students.toIntOrNull()
+    val n = sets.toIntOrNull()
     // the sheet these choices make (with a stand-in number while one is being typed)
-    val layout = ExamEntity.draft(title.trim(), (q ?: 30).coerceIn(1, 100), options, letters, (s ?: 30).coerceIn(1, 999), sets, school).layout()
+    val layout = ExamEntity.draft(title.trim(), (q ?: 30).coerceIn(1, 100), options, letters, (s ?: 30).coerceIn(1, 999), (n ?: 1).coerceIn(1, MAX_SETS), school).layout()
     val titleError = if (tried && title.isBlank()) "Give the exam a name" else null
     val qError = when {
         q == null || q !in 1..100 -> "From 1 to 100"
@@ -276,13 +293,15 @@ fun MakeExamContent(
         else -> null
     }
     val sError = if (s == null || s !in 1..999) "From 1 to 999" else null
+    // set codes are 3 digits, 101 upwards, so there's room for 899 sets
+    val setsError = if (n == null || n !in 1..MAX_SETS) "From 1 to $MAX_SETS" else null
 
     Screen(
         title = "Make an exam", onBack = onBack,
         bottom = {
             PrimaryButton("Create exam", {
                 tried = true
-                if (title.isNotBlank() && qError == null && sError == null) onCreate(title.trim(), q!!, options, letters, s!!, sets)
+                if (title.isNotBlank() && qError == null && sError == null && setsError == null) onCreate(title.trim(), q!!, options, letters, s!!, n!!)
             })
         },
     ) {
@@ -307,6 +326,21 @@ fun MakeExamContent(
                 listOf("ABC", "BANGLA", "123").forEach { l -> Chip(labelsFor(l, options).joinToString(" "), letters == l, { letters = l }) }
             }
         }
+        item {
+            // as many sets as the paper has (101, 102… up to 999); 1 when everyone gets the same paper
+            Field(
+                sets, { sets = it }, "How many question sets", number = true,
+                error = if (tried || sets.isNotEmpty()) setsError else null,
+                hint = when {
+                    n == null || n < 1 -> "Different versions of the question paper, each with its own answers"
+                    n == 1 -> "1: everyone gets the same paper, so the sheet has no set code"
+                    else -> "Different versions of the question paper, each with its own answers: set codes 101 to ${100 + n}"
+                },
+            )
+            FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(1, 2, 3, 4, 5, 10).forEach { v -> Chip("$v", n == v, { sets = "$v" }) }
+            }
+        }
 
         item { SectionTitle("Students") }
         item {
@@ -315,12 +349,6 @@ fun MakeExamContent(
                 error = if (tried || students.isNotEmpty()) sError else null,
                 hint = "Their rolls are 1, 2, 3… You can add their names later.",
             )
-        }
-        item {
-            FormLabel("Question sets", "Different versions of the question paper (set 101, 102…), each with its own answers. Choose 1 if everyone gets the same paper.")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                (1..4).forEach { v -> Chip("$v", sets == v, { sets = v }, Modifier.weight(1f)) }
-            }
         }
 
         item { SectionTitle("Your OMR sheet") }
@@ -344,8 +372,9 @@ fun ExamScreen(vm: AppViewModel, nav: NavController, id: Long) {
     var uploading by remember { mutableStateOf(false) }
     var fetching by remember { mutableStateOf(false) }
     var summary by remember { mutableStateOf<String?>(null) }
+    val sending by vm.sending.collectAsStateWithLifecycle()
     ExamContent(
-        b, signedIn = vm.settings.lecturerSignedIn, uploading = uploading,
+        b, signedIn = vm.settings.lecturerSignedIn, uploading = uploading, sending = sending[id],
         onBack = { nav.popBackStack() },
         onSettings = { nav.navigate(Routes.examSettings(id)) },
         onKey = { nav.navigate(Routes.key(id)) },
@@ -380,15 +409,16 @@ fun ExamScreen(vm: AppViewModel, nav: NavController, id: Long) {
 
 /**
  * One exam: its steps in the order they're done (print the sheets, add the answer key, scan, and for an exam
- * from a website, send the results back), then the results. The sheets can be scanned before the answer key
- * is in: they wait, and are marked as soon as it comes ([onGetAnswers]: fetch it from Pythagoras, or open the key).
+ * from a website, its results there), then the results. The sheets can be scanned before the answer key is
+ * in: they wait, and are marked as soon as it comes ([onGetAnswers]: fetch it from Pythagoras, or open the
+ * key). A Pythagoras exam's marks go to the website by themselves; [sending] says how that stands.
  */
 @Composable
 fun ExamContent(
     b: ExamBundle, signedIn: Boolean, uploading: Boolean,
     onBack: () -> Unit, onSettings: () -> Unit, onKey: () -> Unit, onPrint: () -> Unit, onScan: () -> Unit,
     onSheet: (Long) -> Unit, onAnalysis: () -> Unit, onShare: () -> Unit, onUpload: () -> Unit, onSignIn: () -> Unit,
-    fetching: Boolean = false, onGetAnswers: () -> Unit = onKey,
+    fetching: Boolean = false, onGetAnswers: () -> Unit = onKey, sending: ResultSync.State? = null,
 ) {
     var showMissing by rememberSaveable { mutableStateOf(false) }
     val toCheck = b.sheets.sortedBy { it.scannedAt }.firstOrNull { b.needsCheck(it) }
@@ -408,7 +438,10 @@ fun ExamContent(
                     3, "Scan the sheets", if (b.sheets.isEmpty()) "After the exam, scan the filled sheets" else b.scannedText(),
                     if (b.sheets.isNotEmpty() && !b.openRoll && b.left == 0) StepState.DONE else StepState.PLAIN, onScan,
                 )
-                if (b.fromLecturer || b.fromPythagoras) {
+                if (b.fromPythagoras) {
+                    RowDivider()
+                    PythagorasStep(b, sending, uploading, onUpload, onCheck = { toCheck?.let { onSheet(it.id) } })
+                } else if (b.fromLecturer) {
                     RowDivider()
                     SendStep(b, signedIn, uploading, onUpload, onSignIn, onCheck = { toCheck?.let { onSheet(it.id) } })
                 }
@@ -475,8 +508,45 @@ private fun KeyStep(b: ExamBundle, onKey: () -> Unit) = StepRow(
 private fun ExamBundle.allSets() = if (sets.size == 2) "both sets" else "all ${plural(sets.size, "set")}"
 
 /**
- * Step 4, for an exam from Pythagoras or Lecturer.bd: sending the marks back to the website. Its button sends
- * the checked ones it doesn't have yet; sheets that need a look, or wait for the key, go once they're ready.
+ * Step 4 on a Pythagoras exam: its results on the website, for the students' result page. Each marked sheet
+ * goes up by itself, so this says how that stands, with a button only when the teacher has something to do:
+ * try again after the website refused them (or there's no internet), or send the ones whose answer key isn't
+ * finished, which don't go by themselves.
+ */
+@Composable
+private fun PythagorasStep(b: ExamBundle, sending: ResultSync.State?, busy: Boolean, onSend: () -> Unit, onCheck: () -> Unit) {
+    val title = "Results on Pythagoras"
+    val sent = b.uploadedCount
+    val auto = b.toSendNow.size
+    val byHand = b.toUpload.size - auto
+    val site = b.exam.pyServer?.let { host(it) } ?: "the website"
+    val tryAgain: @Composable () -> Unit = { SmallButton(if (busy) "Sending…" else "Try again", onSend, enabled = !busy) }
+    when {
+        b.sheets.isEmpty() -> StepRow(4, title, "Each sheet goes up by itself once it's marked", StepState.PLAIN, null)
+        sending is ResultSync.State.Refused -> StepRow(4, title, sending.message, StepState.TODO, if (busy) null else onSend, tryAgain)
+        sending is ResultSync.State.Waiting -> StepRow(
+            4, title, "${plural(sending.count, "result")} wait for internet, then go by themselves",
+            StepState.TODO, if (busy) null else onSend, tryAgain,
+        )
+        sending is ResultSync.State.Sending || auto > 0 -> StepRow(4, title, "Sending ${plural(sending?.count ?: auto, "result")}…", StepState.PLAIN, null)
+        byHand > 0 -> StepRow(
+            4, title, "${plural(byHand, "result")} wait${if (byHand == 1) "s" else ""} for the answer key to be finished",
+            StepState.TODO, if (busy) null else onSend,
+        ) { SmallButton(if (busy) "Sending…" else "Send now", onSend, enabled = !busy) }
+        b.reviewCount > 0 -> StepRow(
+            4, title, if (sent == 0) "First check the ${plural(b.reviewCount, "sheet")} that need${if (b.reviewCount == 1) "s" else ""} a look" else "$sent sent · check the other ${b.reviewCount} first",
+            StepState.TODO, onCheck,
+        )
+        b.waitingCount > 0 -> StepRow(
+            4, title, if (sent == 0) "They go up once the answer key is in" else "$sent sent · the rest go once the answer key is in", StepState.PLAIN, null,
+        )
+        else -> StepRow(4, title, "All ${plural(sent, "result")} sent. Students see theirs at $site/result once the results are published.", StepState.DONE, null)
+    }
+}
+
+/**
+ * Step 4 on an exam from Lecturer.bd: sending the marks back to it. Its button sends the checked ones it
+ * doesn't have yet; sheets that need a look, or wait for the key, go once they're ready.
  */
 @Composable
 private fun SendStep(b: ExamBundle, signedIn: Boolean, sending: Boolean, onSend: () -> Unit, onSignIn: () -> Unit, onCheck: () -> Unit) {
