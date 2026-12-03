@@ -1,6 +1,6 @@
 # OMR Scanner — Android app
 
-A native Android app for teachers. Make an exam, print its OMR (bubble) answer sheets, then scan the filled sheets with the phone camera and get every student's marks. It works offline. With [Pythagoras](https://pythagoras.bd) it brings in an exam by its Sync QR, with every set's answer key, and sends the results to the website's result page; with [Lecturer.bd](https://lecturer-nine.vercel.app) it brings in your question papers and sends the results back. A document scanner for papers and ID cards is tucked into Settings.
+A native Android app for teachers. Make an exam, print its OMR (bubble) answer sheets, then scan the filled sheets with the phone camera and get every student's marks. It works offline. With [Pythagoras](https://pythagoras.bd) it brings in an exam by its Sync QR, with every set's answer key, and sends the results to the website's result page; with [Lecturer.bd](https://lecturer-nine.vercel.app) it brings in your question papers and sends the results back. A document scanner for papers and ID cards sits on Home, under Other tools.
 
 Kotlin · Jetpack Compose (Material 3) · CameraX · OpenCV 4.10 · Google ML Kit Document Scanner · Room · Retrofit
 
@@ -29,16 +29,20 @@ From the command line:
 
 ## How it works for the teacher
 
-The app is built to be simple: no tabs, one exam at a time, and one big button at the bottom of each screen for the thing to do next.
+The app is built for anyone to use: no tabs, plain words, one exam at a time, and one big button at the bottom of each screen for the thing to do next.
 
-1. **Home** lists the exams. Each card says in a few words how the exam stands ("Add the answer key", "3 sheets to check", "28 scanned · average 72%"). **New exam** is at the bottom; Settings is the gear.
-2. **New exam** makes the exam and its OMR sheet together: a name, the number of questions (MCQ, up to 100), the choices per question (2 to 6) and their letters (A B C D, ক খ গ ঘ or 1 2 3 4; Bangla letters print the whole sheet in Bangla), the number of students and of question sets. A picture of the sheet follows every choice. Or pick **From Pythagoras** to bring in an exam made on the website, by its Sync QR or its Exam ID and token (see [Pythagoras](#pythagoras)): the camera opens straight away. Or pick **From Lecturer.bd** to bring in a final question paper with its keys and students; its questions and choices (4 each) are then the paper's.
+1. **My exams** (Home) lists the exams, newest first. Each card says what to do next ("Add the answer key", "3 sheets to check", "Send 8 results") or how it went ("28 scanned · average 72%"). With no exams yet it shows how the app works, in four steps. **New exam** is the big button at the bottom, Settings is the gear, and the document scanner is under **Other tools**.
+2. **New exam** asks one thing first: where does the exam come from?
+   - **From Pythagoras**: scan the exam's QR code (its Sync QR) or type its Exam ID and token (see [Pythagoras](#pythagoras)). Its answer keys, marking and students come with it, and the camera opens straight away.
+   - **Make it here**: a name; the number of questions (MCQ, up to 100), the choices per question (2 to 6) and their letters (A B C D, ক খ গ ঘ or 1 2 3 4; Bangla letters print the whole sheet in Bangla); the number of students and of question sets. A picture of the sheet follows every choice.
+   - **From Lecturer.bd**: pick a final question paper, with its keys and students; its questions and choices (4 each) are the paper's. Signed out, the sign-in opens first.
 
    More questions, more choices or a longer roll number make the bubbles smaller. A sheet is refused only when they'd get too small to fill and scan well (under about 3.4 mm), and the app says how many questions do fit: for example 100 questions of 6 choices need the set code off, or at most 82 with it.
-3. **An exam** is three numbered steps, ticked off as they're done, with the results under them:
-   1. **Answer key**: tap the right answer for each question (one key per set; the chips at the top switch sets). Or fill every set from a question bank, or **get the answers from Pythagoras** by the exam's Sync QR or Exam ID. The key needn't come first: sheets can be scanned before it (see below).
-   2. **OMR sheets**: this is where the sheet is made. A picture of it, a few settings (questions, choices, language, roll digits, set code, name lines, school name), then **Print sheets** (Android's print dialog, which can also save a PDF) or **Share** (to send the PDF to a print shop). There's one A4 sheet per student, and the settings lock once sheets have been scanned, because the scanner reads by them. The sheet is as tall as its questions need: its box and the bottom corner squares sit right below the last question, at the top of the page, so a short exam's leftover paper is outside the squares (cut it off if you like).
-   3. **Scan**: hold the phone over a sheet. It finds the four corner squares, reads the sheet by itself when steady (or press the round button), buzzes, shows the student's name and marks, then waits for the next sheet, so a stack goes quickly. A sheet it can't be sure of isn't saved: one printed for another exam, one it can't tell which way up, or one too creased for its bubbles to line up. The screen says why, and you scan it again.
+3. **An exam** is its steps in the order they're done, each ticked off when it is, with the results under them:
+   1. **Print the OMR sheets**: a picture of the sheet, then **Print** (Android's print dialog, which can also save a PDF) or **Share** (to send the PDF to a print shop). Under **Sheet options**: questions, choices, language, roll digits, set code, name lines, school name. There's one A4 sheet per student, and the options lock once sheets have been scanned, because the scanner reads by them. The sheet is as tall as its questions need: its box and the bottom corner squares sit right below the last question, at the top of the page, so a short exam's leftover paper is outside the squares (cut it off if you like).
+   2. **Answer key**: tap the right answer for each question (one key per set; the chips at the top switch sets). An exam from Pythagoras gets its answers from the website; on any other exam, **Or fill it in from** under the questions brings them from Pythagoras (by the exam's QR code or Exam ID) or copies every set from a question bank. The key needn't come first: sheets can be scanned before it (see below).
+   3. **Scan the sheets**: hold the phone over a sheet. It finds the four corner squares, reads the sheet by itself when steady (or press the round button), buzzes, shows the student's name and marks, then waits for the next sheet, so a stack goes quickly. A sheet it can't be sure of isn't saved: one printed for another exam, one it can't tell which way up, or one too creased for its bubbles to line up. The screen says why, and you scan it again.
+   4. **Send to Pythagoras** or **Send to Lecturer.bd**, on an exam that came from there: its button ("Send 8") sends the checked results the website doesn't have yet. Sheets that need a look, or wait for the answer key, go once they're ready.
 
    **With the answer key in, each sheet is marked as it's scanned. Without it, scan first:** each sheet is saved as read ("Saved · marked once the answer key is in"), shows "No key yet" in the results, and isn't sent anywhere. The moment the key comes, every waiting sheet is marked at once, and the app says how many. The key can be typed in, copied from a question bank, or brought from Pythagoras.
 4. **Results** list every student with their marks. Sheets that need a look come first, with the reason ("Check roll", "Check set", "Same roll"): the sheet screen shows each answer (the right one ringed in green), lets you tap a bubble to fix a misread mark, choose the right student or set, see the photo, **scan the sheet again** (its new reading replaces the old one), or delete the sheet. **Scan more sheets** adds the rest of the stack. **Share** sends a CSV; **Question analysis** shows the hardest questions and the spread of marks.
@@ -60,7 +64,7 @@ How a sheet is marked: two firm marks on one question count as wrong by default;
 
 `gradlew recordPaparazziDebug` writes the pictures to `app/src/test/snapshots/images`; the normal test run draws them too, so a screen that can't be drawn fails the build.
 
-### Document scanner (Settings → Scan documents)
+### Document scanner (Home → Other tools → Scan documents)
 - **Scan document** opens Google's ML Kit scanner: live edge detection, auto-capture, crop handles, perspective correction and background removal, on-device.
 - **Scan ID card** captures the front and then the back, and puts both on **one A4 page at true card size** (85.6 × 54 mm), so a printout works as a photocopy.
 - **Document editor:** rename, add pages, add an ID card, reorder pages with ‹ ›, reverse the order, delete.
@@ -68,7 +72,7 @@ How a sheet is marked: two firm marks on one question count as wrong by default;
 - **Export PDF:** page size (A4, Letter, Fit to scan), quality, page numbers. Then **Share**, or **Save** to `Downloads/OMR Scanner`.
 
 ### Settings
-The Pythagoras website an Exam ID is looked up on (pythagoras.bd unless changed), the Lecturer.bd account, the school name printed on new sheets, and whether scanning takes the photo by itself. Under **Advanced**: the steepest angle a photo may be taken at (default 25°), how much lighter a mark must be to count as rubbed out (default 55%), and your own question-bank server.
+**Your school**: the name printed on new sheets. **Scanning**: whether it takes the photo by itself. **Websites**: the Pythagoras website an Exam ID is looked up on (pythagoras.bd unless changed), and the Lecturer.bd account (tap to sign in or out). Under **Advanced**: the steepest angle a photo may be taken at (default 25°), how much lighter a mark must be to count as rubbed out (default 55%), the Lecturer.bd address, and your own question-bank server.
 
 ---
 
@@ -167,7 +171,7 @@ The client lives in `data/bank/QuestionBank.kt` (`RemoteQuestionBank`).
 
 [Pythagoras](https://pythagoras.bd) makes the question papers (with up to hundreds of shuffled sets) and keeps each one as an exam with an **Exam ID**, every set's answer key, its marking and its class. Its OMR sheets are this app's own sheet, drawn from the same numbers (the website's `src/lib/omr/appSheet.ts` is a port of `SheetLayout.kt` and `SheetPdf.kt`), so sheets printed from the website or from here scan the same.
 
-1. **New exam → From Pythagoras**: **Scan the Sync QR** on the exam's sync card (Google's code scanner, from Play services), or type the Exam ID and token printed on it. The exam comes set up: its sheet (questions, choices, a 3-digit roll and set code, name lines, Bangla or English letters), every set's key, the marks per right and wrong answer, and the class list. The camera opens at once. Bringing the same Exam ID in again updates that exam (new keys, marking and students) instead of adding a second one.
+1. **New exam → From Pythagoras**: **Scan the QR code** (the Sync QR) on the exam's sync card (Google's code scanner, from Play services), or type the Exam ID and token printed on it. The exam comes set up: its sheet (questions, choices, a 3-digit roll and set code, name lines, Bangla or English letters), every set's key, the marks per right and wrong answer, and the class list. The camera opens at once. Bringing the same Exam ID in again updates that exam (new keys, marking and students) instead of adding a second one.
 2. Scan the stack; **Scan more sheets** adds the rest later, and a sheet can be **scanned again** from its own screen. Without a class list on the website, every roll read in full is taken and shown by its number.
 
    **No internet in the exam hall?** If the website can't be reached, **Scan now, get the answers later** starts the exam anyway:
@@ -175,8 +179,8 @@ The client lives in `data/bank/QuestionBank.kt` (`RemoteQuestionBank`).
    - **Meanwhile:** the sheets are saved as read.
    - **Once online:** **Get the answers** on the exam's page brings its keys, marking, class list and name, and marks every sheet scanned so far.
 
-   **An exam made on the phone** can take a Pythagoras exam's answers later too: **Answer key → Get the answers from Pythagoras**. Its sheets must be the website's sheet: the same questions, choices and grids.
-3. **Send results** on the exam's page sends the checked sheets the website doesn't have yet. Sheets still waiting for the answers aren't sent. The website keeps one result per set code and roll, so a sheet sent again replaces its earlier result. Students look theirs up at `pythagoras.bd/result` with the Exam ID, their set code and roll, once the exam's results are published on the website.
+   **An exam made on the phone** can take a Pythagoras exam's answers later too: **Answer key → Or fill it in from → Pythagoras**. Its sheets must be the website's sheet: the same questions, choices and grids.
+3. **Send to Pythagoras** (the exam's last step) sends the checked sheets the website doesn't have yet. Sheets still waiting for the answers aren't sent. The website keeps one result per set code and roll, so a sheet sent again replaces its earlier result. Students look theirs up at `pythagoras.bd/result` with the Exam ID, their set code and roll, once the exam's results are published on the website.
 
 The API needs no sign-in: each exam's token, from its Sync QR, opens only that exam.
 
@@ -194,10 +198,10 @@ POST /api/omr/results  { examCode, token, results: [{ setCode, rollNumber, answe
 
 Teachers on [Lecturer.bd](https://lecturer-nine.vercel.app) make their question papers there (sets shuffled from their question bank) and use this app to scan the answer sheets.
 
-1. **Settings** (the gear on Home) **→ Lecturer.bd**: sign in with the same mobile number and password as on the website. The session token is kept in its own preferences file, left out of backups (`res/xml/backup_rules.xml`, `data_extraction_rules.xml`). While signed in, the question bank is the teacher's final Lecturer.bd papers.
+1. **Settings** (the gear on Home) **→ Websites → Lecturer.bd**: sign in with the same mobile number and password as on the website. The session token is kept in its own preferences file, left out of backups (`res/xml/backup_rules.xml`, `data_extraction_rules.xml`). While signed in, the question bank is the teacher's final Lecturer.bd papers.
 2. **New exam → From Lecturer.bd**: pick a final paper. The exam comes set up: the answer sheet as Lecturer.bd lays it out (Bangla labels, roll digits, set-code grid), the students by roll, and every set's key. Picking the same paper again opens that exam.
 3. Print the sheets, scan them, check the unclear ones.
-4. **Send results** on the exam's page sends the checked sheets Lecturer.bd doesn't have yet. Lecturer.bd marks each one again itself against its set's key (with its own negative marking) and answers sheet by sheet; refused ones (an unreadable roll, a set code not on the paper) are listed. A sheet changed afterwards is sent again with the next upload.
+4. **Send to Lecturer.bd** (the exam's last step) sends the checked sheets Lecturer.bd doesn't have yet. Lecturer.bd marks each one again itself against its set's key (with its own negative marking) and answers sheet by sheet; refused ones (an unreadable roll, a set code not on the paper) are listed. A sheet changed afterwards is sent again with the next upload.
 
 The API (Lecturer.bd's `src/server/omr-api.ts`), always with `Authorization: Bearer <token>` after signing in:
 
@@ -245,7 +249,7 @@ app/src/main/java/com/omrscanner/app/
 │   ├── FileStore.kt          storage, share, save to Downloads
 │   └── AppSettings.kt
 └── ui/
-    ├── AppRoot.kt            navigation, no tabs: Home → an exam → its steps; Settings behind the gear
+    ├── AppRoot.kt            navigation, no tabs: Home → New exam / an exam → its steps; Settings behind the gear
     ├── AppViewModel.kt
     ├── components/Common.kt  the few pieces every screen is built from (screen, card, step, setting row, dialogs…)
     ├── theme/Theme.kt        Lecturer.bd's palette: white cards, warm grey page, one green

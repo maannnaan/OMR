@@ -25,6 +25,7 @@ import com.omrscanner.app.ui.exams.ExamScreen
 import com.omrscanner.app.ui.exams.ExamSettingsScreen
 import com.omrscanner.app.ui.exams.ExamsScreen
 import com.omrscanner.app.ui.exams.LecturerPapersScreen
+import com.omrscanner.app.ui.exams.MakeExamScreen
 import com.omrscanner.app.ui.exams.NewExamScreen
 import com.omrscanner.app.ui.exams.PrintScreen
 import com.omrscanner.app.ui.exams.PythagorasScreen
@@ -35,13 +36,19 @@ import com.omrscanner.app.ui.settings.SettingsScreen
 import com.omrscanner.app.ui.theme.PageBg
 
 /**
- * Where everything is. There are no tabs: Home lists the exams, each exam is three steps (answer key,
- * OMR sheets, scan) with its results under them, and Settings sits behind the gear on Home.
+ * Where everything is. There are no tabs: Home lists the exams (and the document scanner, a separate tool),
+ * New exam asks where the exam comes from, each exam is its steps in the order they're done (print the
+ * sheets, answer key, scan, and for an exam from a website, send the results back) with its results under
+ * them, and Settings sits behind the gear on Home.
  */
 object Routes {
     const val HOME = "home"
     const val SETTINGS = "settings"
+    /** Settings with the Lecturer.bd sign-in open; signing in comes back here. */
+    const val SIGN_IN = "settings?signin=true"
     const val NEW_EXAM = "exam/new"
+    /** An exam made on the phone: its name, its questions and students, and the sheet they make. */
+    const val MAKE_EXAM = "make-exam"
     const val LECTURER_PAPERS = "lecturer/papers"
     const val PYTHAGORAS = "pythagoras"
     const val DOCS = "docs"
@@ -73,8 +80,11 @@ fun AppRoot() {
             popEnterTransition = { fadeIn(tween(180)) }, popExitTransition = { fadeOut(tween(120)) },
         ) {
             composable(Routes.HOME) { ExamsScreen(vm, nav) }
-            composable(Routes.SETTINGS) { SettingsScreen(vm, nav) }
+            composable("settings?signin={signin}", listOf(navArgument("signin") { type = NavType.BoolType; defaultValue = false })) {
+                SettingsScreen(vm, nav, it.arguments!!.getBoolean("signin"))
+            }
             composable(Routes.NEW_EXAM) { NewExamScreen(vm, nav) }
+            composable(Routes.MAKE_EXAM) { MakeExamScreen(vm, nav) }
             composable(Routes.LECTURER_PAPERS) { LecturerPapersScreen(vm, nav) }
             composable("pythagoras?into={into}", listOf(navArgument("into") { type = NavType.LongType; defaultValue = -1L })) {
                 PythagorasScreen(vm, nav, it.arguments!!.getLong("into").takeIf { id -> id >= 0 })

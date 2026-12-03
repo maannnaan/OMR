@@ -14,7 +14,6 @@ interface ExamDao {
     @Query("SELECT * FROM answer_keys ORDER BY setCode") fun keys(): Flow<List<AnswerKeyEntity>>
     @Query("SELECT * FROM sheets ORDER BY scannedAt") fun sheets(): Flow<List<SheetEntity>>
 
-    @Query("SELECT COUNT(*) FROM exams") suspend fun examCount(): Int
     @Query("SELECT * FROM exams WHERE id = :id") suspend fun exam(id: Long): ExamEntity?
     @Query("SELECT * FROM exams WHERE remotePaperId = :paperId ORDER BY createdAt DESC LIMIT 1") suspend fun examForPaper(paperId: String): ExamEntity?
     @Query("SELECT * FROM exams WHERE pyServer = :server AND pyExamCode = :code ORDER BY createdAt DESC LIMIT 1") suspend fun examForPythagoras(server: String, code: String): ExamEntity?

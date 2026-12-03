@@ -1,18 +1,11 @@
 package com.omrscanner.app.ui.settings
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material3.Icon
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -22,9 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -35,23 +26,18 @@ import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import com.omrscanner.app.data.pythagoras.host
 import com.omrscanner.app.ui.AppViewModel
-import com.omrscanner.app.ui.Routes
 import com.omrscanner.app.ui.components.AppCard
 import com.omrscanner.app.ui.components.ChoiceDialog
-import com.omrscanner.app.ui.components.Field
+import com.omrscanner.app.ui.components.ConfirmDialog
 import com.omrscanner.app.ui.components.Hint
-import com.omrscanner.app.ui.components.PrimaryButton
 import com.omrscanner.app.ui.components.RowDivider
 import com.omrscanner.app.ui.components.Screen
-import com.omrscanner.app.ui.components.SecondaryButton
 import com.omrscanner.app.ui.components.SectionTitle
 import com.omrscanner.app.ui.components.SettingRow
 import com.omrscanner.app.ui.components.SwitchRow
 import com.omrscanner.app.ui.components.TextDialog
 import com.omrscanner.app.ui.components.fieldColors
 import com.omrscanner.app.ui.theme.Brand
-import com.omrscanner.app.ui.theme.BrandSoft
-import com.omrscanner.app.ui.theme.Ink
 import com.omrscanner.app.ui.theme.Muted
 
 /** Everything the Settings screen shows, so it can be drawn without the phone's stored settings. */
@@ -69,7 +55,7 @@ data class SettingsState(
 )
 
 @Composable
-fun SettingsScreen(vm: AppViewModel, nav: NavController) {
+fun SettingsScreen(vm: AppViewModel, nav: NavController, signIn: Boolean = false) {
     val s = vm.settings
     val ctx = LocalContext.current
     val version = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull().orEmpty() }
@@ -87,28 +73,28 @@ fun SettingsScreen(vm: AppViewModel, nav: NavController) {
         onMaxTilt = { s.maxTilt = it },
         onErasePct = { s.erasePct = it },
         onBankUrl = { s.bankUrl = it },
-        onDocs = { nav.navigate(Routes.DOCS) },
+        // sent here to sign in (to bring in a paper, or send results): back there once signed in
+        startDialog = if (signIn) "signin" else null,
+        onSignedIn = { if (signIn) nav.popBackStack() },
     )
 }
 
+/**
+ * Settings, from the one most teachers set (the school name on the sheets) to the ones few need: how
+ * scanning works, the websites exams come from, and under Advanced, the scanner's limits and addresses.
+ */
 @Composable
 fun SettingsContent(
     state: SettingsState, signingIn: Boolean,
     onBack: () -> Unit, onSignIn: (identifier: String, password: String, done: (Boolean) -> Unit) -> Unit, onSignOut: () -> Unit,
     onLecturerUrl: (String) -> Unit, onPythagorasUrl: (String) -> Unit, onSchool: (String) -> Unit, onAutoCapture: (Boolean) -> Unit,
-    onMaxTilt: (Int) -> Unit, onErasePct: (Int) -> Unit, onBankUrl: (String) -> Unit, onDocs: () -> Unit,
+    onMaxTilt: (Int) -> Unit, onErasePct: (Int) -> Unit, onBankUrl: (String) -> Unit,
+    startDialog: String? = null, onSignedIn: () -> Unit = {},
 ) {
-    var dialog by remember { mutableStateOf<String?>(null) }
+    var dialog by remember { mutableStateOf(startDialog) }
     var advanced by rememberSaveable { mutableStateOf(false) }
     Screen(title = "Settings", onBack = onBack) {
-        item { SectionTitle("Pythagoras") }
-        item { AppCard { SettingRow("Website", host(state.pythagorasUrl), { dialog = "pythagoras" }) } }
-        item { Hint("Where an Exam ID you type is looked up. A Sync QR carries its own website. Exams come in under New exam → From Pythagoras.") }
-
-        item { SectionTitle("Lecturer.bd") }
-        item { LecturerAccount(state, signingIn, onSignIn, onSignOut) { dialog = "server" } }
-
-        item { SectionTitle("OMR sheets") }
+        item { SectionTitle("Your school") }
         item { AppCard { SettingRow("School name", state.school.ifBlank { "Not set" }, { dialog = "school" }) } }
         item { Hint("Printed at the top of new OMR sheets.") }
 
@@ -119,20 +105,36 @@ fun SettingsContent(
             }
         }
 
-        item { SectionTitle("More") }
+        item { SectionTitle("Websites") }
         item {
             AppCard {
-                SettingRow("Scan documents", "Papers and ID cards, saved as PDF", onDocs)
+                SettingRow("Pythagoras", host(state.pythagorasUrl), { dialog = "pythagoras" })
                 RowDivider()
-                SettingRow("Advanced", if (advanced) "Hide" else "Scanner limits and your own question bank", { advanced = !advanced })
-                if (advanced) {
-                    RowDivider()
-                    SettingRow("Steepest angle", "${state.maxTilt}°: steeper photos are refused", { dialog = "tilt" })
-                    RowDivider()
-                    SettingRow("Rubbed-out marks", "A mark lighter than ${state.erasePct}% of the darkest one is ignored", { dialog = "erase" })
-                    if (!state.signedIn) {
+                SettingRow(
+                    "Lecturer.bd",
+                    if (state.signedIn) "Signed in as ${state.lecturerName}" else "Not signed in",
+                    { dialog = if (state.signedIn) "signout" else "signin" },
+                    valueColor = if (state.signedIn) Brand else Muted,
+                )
+            }
+        }
+        item { Hint("Exams come in from these under New exam, and their results go back to them.") }
+
+        item {
+            Column(Modifier.padding(top = 12.dp)) {
+                AppCard {
+                    SettingRow("Advanced", if (advanced) "Hide" else "Only if the scanner needs adjusting", { advanced = !advanced })
+                    if (advanced) {
                         RowDivider()
-                        SettingRow("Question bank server", state.bankUrl.ifBlank { "Not set" }, { dialog = "bank" })
+                        SettingRow("Steepest angle", "${state.maxTilt}°: steeper photos are refused", { dialog = "tilt" })
+                        RowDivider()
+                        SettingRow("Rubbed-out marks", "A mark lighter than ${state.erasePct}% of the darkest one is ignored", { dialog = "erase" })
+                        RowDivider()
+                        SettingRow("Lecturer.bd address", state.lecturerUrl.removePrefix("https://"), { dialog = "server" })
+                        if (!state.signedIn) {
+                            RowDivider()
+                            SettingRow("Question bank server", state.bankUrl.ifBlank { "Not set" }, { dialog = "bank" })
+                        }
                     }
                 }
             }
@@ -147,48 +149,47 @@ fun SettingsContent(
 
     when (dialog) {
         "server" -> TextDialog("Lecturer.bd address", state.lecturerUrl, onLecturerUrl, { dialog = null }, note = "Only change this if you were told to.")
-        "pythagoras" -> TextDialog("Pythagoras website", host(state.pythagorasUrl), onPythagorasUrl, { dialog = null }, label = "pythagoras.bd", note = "The website your exams are made on.")
+        "pythagoras" -> TextDialog("Pythagoras website", host(state.pythagorasUrl), onPythagorasUrl, { dialog = null }, label = "pythagoras.bd", note = "The website your exams are made on. An exam's QR code brings its own website, so this is only for an Exam ID you type.")
         "school" -> TextDialog("School name", state.school, onSchool, { dialog = null }, note = "Printed at the top of new OMR sheets.")
         "tilt" -> ChoiceDialog("Steepest angle", (10..40 step 5).map { it to "$it°" + if (it == 25) " (usual)" else "" }, state.maxTilt, onMaxTilt, { dialog = null }, note = "Photos taken at a steeper angle are refused, because the bubbles look squashed.")
         "erase" -> ChoiceDialog("Rubbed-out marks", (30..80 step 5).map { it to "$it%" + if (it == 55) " (usual)" else "" }, state.erasePct, onErasePct, { dialog = null }, note = "When a question has two marks and one is this much lighter, it counts as rubbed out.")
         "bank" -> TextDialog("Question bank server", state.bankUrl, onBankUrl, { dialog = null }, label = "https://…", note = "Your own server with answer keys (see the README). Leave empty if you don't have one.")
+        "signin" -> LecturerSignIn(signingIn, onSignIn, close = { dialog = null }, signedIn = { dialog = null; onSignedIn() })
+        "signout" -> ConfirmDialog(
+            "Sign out of Lecturer.bd?", "You're signed in as ${state.lecturerName}. Your exams stay on this phone.", "Sign out",
+            onSignOut, { dialog = null }, danger = false,
+        )
     }
 }
 
-/** Signing in to Lecturer.bd with the teacher's own mobile number and password, or out again. */
+/** Signing in to Lecturer.bd with the teacher's own mobile number (or email) and password. */
 @Composable
-private fun LecturerAccount(state: SettingsState, signingIn: Boolean, onSignIn: (String, String, (Boolean) -> Unit) -> Unit, onSignOut: () -> Unit, onServer: () -> Unit) {
-    AppCard(padding = 16.dp) {
-        if (state.signedIn) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(44.dp).clip(CircleShape).background(BrandSoft), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Outlined.Check, contentDescription = null, tint = Brand)
-                }
-                Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                    Text("Signed in", fontSize = 14.sp, color = Muted)
-                    Text(state.lecturerName, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Ink)
-                }
+private fun LecturerSignIn(signingIn: Boolean, onSignIn: (String, String, (Boolean) -> Unit) -> Unit, close: () -> Unit, signedIn: () -> Unit) {
+    var identifier by rememberSaveable { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    val ready = identifier.isNotBlank() && password.isNotEmpty() && !signingIn
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text("Sign in to Lecturer.bd") },
+        text = {
+            Column {
+                Text("To use your question papers and send the results back.", fontSize = 14.sp, color = Muted, modifier = Modifier.padding(bottom = 10.dp))
+                OutlinedTextField(
+                    value = identifier, onValueChange = { identifier = it }, label = { Text("Mobile number or email") }, singleLine = true,
+                    colors = fieldColors(), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = password, onValueChange = { password = it }, label = { Text("Password") }, singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    colors = fieldColors(), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                )
             }
-            Text("Your question papers are under New exam → From Lecturer.bd.", fontSize = 14.sp, color = Muted, modifier = Modifier.padding(top = 12.dp))
-            SecondaryButton("Sign out", onSignOut, Modifier.fillMaxWidth().padding(top = 12.dp))
-        } else {
-            var identifier by rememberSaveable { mutableStateOf("") }
-            var password by remember { mutableStateOf("") }
-            Text("Sign in with your Lecturer.bd mobile number and password to use your question papers and send results back.", fontSize = 15.sp, color = Muted)
-            Field(identifier, { identifier = it }, "Mobile number or email", Modifier.padding(top = 12.dp))
-            OutlinedTextField(
-                value = password, onValueChange = { password = it }, label = { Text("Password") }, singleLine = true,
-                visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                colors = fieldColors(), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-            )
-            PrimaryButton(
-                if (signingIn) "Signing in…" else "Sign in",
-                { if (identifier.isNotBlank() && password.isNotEmpty() && !signingIn) onSignIn(identifier, password) { ok -> if (ok) password = "" } },
-                Modifier.padding(top = 16.dp), enabled = !signingIn && identifier.isNotBlank() && password.isNotEmpty(),
-            )
-            TextButton(onClick = onServer, modifier = Modifier.padding(top = 4.dp)) {
-                Text("Server: ${state.lecturerUrl.removePrefix("https://")}", fontSize = 13.sp, color = Muted)
+        },
+        confirmButton = {
+            TextButton(onClick = { if (ready) onSignIn(identifier, password) { ok -> if (ok) { password = ""; signedIn() } } }, enabled = ready) {
+                Text(if (signingIn) "Signing in…" else "Sign in", color = if (ready) Brand else Muted, fontWeight = FontWeight.SemiBold)
             }
-        }
-    }
+        },
+        dismissButton = { TextButton(onClick = close) { Text("Cancel", color = Muted) } },
+    )
 }

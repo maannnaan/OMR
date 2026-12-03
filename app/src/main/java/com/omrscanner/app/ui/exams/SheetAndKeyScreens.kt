@@ -4,24 +4,20 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.Print
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -63,6 +59,7 @@ import com.omrscanner.app.ui.components.Banner
 import com.omrscanner.app.ui.components.Bubble
 import com.omrscanner.app.ui.components.ChoiceDialog
 import com.omrscanner.app.ui.components.Chip
+import com.omrscanner.app.ui.components.ChoiceCard
 import com.omrscanner.app.ui.components.ConfirmDialog
 import com.omrscanner.app.ui.components.Field
 import com.omrscanner.app.ui.components.Hint
@@ -72,6 +69,7 @@ import com.omrscanner.app.ui.components.PrimaryButton
 import com.omrscanner.app.ui.components.RowDivider
 import com.omrscanner.app.ui.components.Screen
 import com.omrscanner.app.ui.components.SecondaryButton
+import com.omrscanner.app.ui.components.SectionTitle
 import com.omrscanner.app.ui.components.SettingRow
 import com.omrscanner.app.ui.components.SwitchRow
 import com.omrscanner.app.ui.components.TextDialog
@@ -169,38 +167,21 @@ fun AnswerKeyContent(
     val bubble = if (b.exam.options <= 5) 44.dp else 38.dp
     val gap = if (b.exam.options <= 5) 10.dp else 6.dp
 
+    // An exam from Pythagoras gets its answers from there, so that comes first. On any other exam the
+    // answers are tapped in, and getting them from elsewhere is offered after the questions.
+    val pyCard: @Composable () -> Unit = {
+        ChoiceCard(
+            Icons.Outlined.CloudDownload, if (b.fromPythagoras) pythagoras.orEmpty() else "Pythagoras",
+            if (b.fromPythagoras) "Exam ${b.exam.pyExamCode}: every set's answers and the marking"
+            else "Scan the exam's QR code from the website: every set's answers, the marking and students",
+            onPythagoras,
+        )
+    }
     Screen(title = "Answer key", subtitle = b.exam.title, onBack = onBack, bottom = { PrimaryButton(doneLabel, onDone) }) {
         if (b.waitingCount > 0) item {
             Banner("${plural(b.waitingCount, "scanned sheet")} wait${if (b.waitingCount == 1) "s" else ""} for this key. They're marked as it's filled in.", Tone.NEUTRAL)
         }
-        if (pythagoras != null) item {
-            AppCard(onClick = onPythagoras) {
-                Row(Modifier.heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.CloudDownload, contentDescription = null, tint = Brand)
-                    Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                        Text(pythagoras, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Ink)
-                        Text(
-                            if (b.fromPythagoras) "Exam ${b.exam.pyExamCode}: every set's answers, its marking and students"
-                            else "By the exam's Sync QR or Exam ID: every set's answers, its marking and students",
-                            fontSize = 14.sp, color = Muted,
-                        )
-                    }
-                    Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = Muted)
-                }
-            }
-        }
-        if (bankAvailable) item {
-            AppCard(onClick = onBank) {
-                Row(Modifier.heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.CloudDownload, contentDescription = null, tint = Brand)
-                    Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                        Text("Fill from the question bank", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Ink)
-                        Text("Copy every set's answers from a paper", fontSize = 14.sp, color = Muted)
-                    }
-                    Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = Muted)
-                }
-            }
-        }
+        if (pythagoras != null && b.fromPythagoras) item { pyCard() }
         if (b.exam.setCode) item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(b.sets) { set -> Chip(if (isDone(set)) "$set ✓" else set, set == cur, { onSelect(set) }) }
@@ -235,6 +216,10 @@ fun AnswerKeyContent(
                 }
             }
         }
+        val elsewhere = pythagoras != null && !b.fromPythagoras
+        if (elsewhere || bankAvailable) item { SectionTitle("Or fill it in from") }
+        if (elsewhere) item { pyCard() }
+        if (bankAvailable) item { ChoiceCard(Icons.Outlined.CloudDownload, "The question bank", "Copy every set's answers from a question paper", onBank) }
     }
 }
 
@@ -344,11 +329,11 @@ fun PrintContent(b: ExamBundle, preview: ImageBitmap?, onBack: () -> Unit, onCha
     fun fits(x: ExamEntity) = SheetLayout.fits(x.layout())
 
     Screen(
-        title = "OMR sheets", subtitle = e.title, onBack = onBack,
+        title = "Print OMR sheets", subtitle = e.title, onBack = onBack,
         bottom = {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SecondaryButton("Share", onShare, Modifier.weight(1f), icon = Icons.Outlined.Share)
-                PrimaryButton("Print sheets", onPrint, Modifier.weight(1.6f), icon = Icons.Outlined.Print)
+                PrimaryButton("Print", onPrint, Modifier.weight(1.6f), icon = Icons.Outlined.Print)
             }
         },
     ) {
@@ -356,13 +341,14 @@ fun PrintContent(b: ExamBundle, preview: ImageBitmap?, onBack: () -> Unit, onCha
         item {
             val short = SheetLayout(e.layout()).height < SheetLayout.H
             Hint(
-                (if (b.openRoll) "One A4 OMR sheet; set how many copies in the print dialog." else "One A4 OMR sheet for each of the ${plural(b.total, "student")}.") +
-                    " Print at actual size (100%), not “fit to page”." +
-                    if (short) " The scanner reads only between the corner squares, so the blank paper below them can be cut off." else "",
+                (if (b.openRoll) "One A4 sheet: choose how many copies when printing." else "One A4 sheet for each of the ${plural(b.total, "student")}.") +
+                    " Print at 100% size, not “fit to page”." +
+                    if (short) " You can cut off the blank paper below the bottom corner squares." else "",
             )
         }
-        if (locked) item { Banner("Sheets were scanned on this layout, so its questions, choices, roll, set code and name lines stay as they are.", Tone.NEUTRAL) }
+        if (locked) item { Banner("Sheets are already scanned, so the questions, choices, roll, set code and name lines can't change now.", Tone.NEUTRAL) }
         if (!fits(e)) item { Banner("The bubbles on this sheet come out small. Fewer questions or a shorter roll number would make them easier to fill and to scan.") }
+        item { SectionTitle("Sheet options") }
         item {
             AppCard {
                 SettingRow("Questions", "${e.questions}", if (locked || byPaper) null else { { dialog = "questions" } }, locked = locked || byPaper)

@@ -28,6 +28,7 @@ import com.omrscanner.app.ui.exams.AnswerKeyContent
 import com.omrscanner.app.ui.exams.ExamContent
 import com.omrscanner.app.ui.exams.ExamSettingsContent
 import com.omrscanner.app.ui.exams.ExamsContent
+import com.omrscanner.app.ui.exams.MakeExamContent
 import com.omrscanner.app.ui.exams.NewExamContent
 import com.omrscanner.app.ui.exams.PrintContent
 import com.omrscanner.app.ui.exams.PythagorasContent
@@ -70,17 +71,20 @@ class ScreensTest {
     @Test fun homeEmpty() = shot("1-home-empty") { ExamsContent(emptyList(), {}, none, none) }
 
     @Composable
-    private fun NewExam() = NewExamContent(
-        signedIn = true, school = "Dhaka Ideal School", onBack = none, onPythagoras = none, onLecturer = none, onCreate = { _, _, _, _, _, _ -> },
+    private fun MakeExam() = MakeExamContent(
+        school = "Dhaka Ideal School", onBack = none, onCreate = { _, _, _, _, _, _ -> },
         preview = { SheetPdf.preview(it, 500).asImageBitmap() },
     )
 
-    @Test fun newExam() = shot("2-new-exam") { NewExam() }
+    /** First, where the exam comes from. */
+    @Test fun newExam() = shot("2-new-exam") { NewExamContent(signedIn = true, onBack = none, onPythagoras = none, onHere = none, onLecturer = none) }
+
+    @Test fun makeExam() = shot("2-make-exam") { MakeExam() }
 
     /** The whole form on one tall picture, down to the sheet it makes. */
-    @Test fun newExamWhole() {
+    @Test fun makeExamWhole() {
         paparazzi.unsafeUpdateConfig(deviceConfig = phone.copy(screenHeight = 4800))
-        shot("2-new-exam-whole") { NewExam() }
+        shot("2-make-exam-whole") { MakeExam() }
     }
 
     @Test fun fromPythagoras() = shot("2-from-pythagoras") {
@@ -157,6 +161,17 @@ class ScreensTest {
         )
     }
 
+    /** All of it: on an exam made on the phone, getting the answers from elsewhere comes after the questions. */
+    @Test fun answerKeyWhole() {
+        paparazzi.unsafeUpdateConfig(deviceConfig = phone.copy(screenHeight = 8400))
+        shot("4-answer-key-whole") {
+            AnswerKeyContent(
+                waiting, "101", KeyCodec.blank(30), isDone = { false }, bankAvailable = true, doneLabel = "Done", onBack = none, onSelect = {},
+                onAnswer = { _, _ -> }, onAddSet = none, onBank = none, onDone = none, pythagoras = "Get the answers from Pythagoras",
+            )
+        }
+    }
+
     @Test fun fromPythagorasOffline() = shot("2-from-pythagoras-offline") {
         PythagorasContent(
             "pythagoras.bd", "PHY-W13", "9f3a71c2b8e4", false, "Can't reach pythagoras.bd. Check the internet connection and the website address.",
@@ -183,15 +198,15 @@ class ScreensTest {
 
     @Test fun settingsSignedOut() = shot("9-settings") {
         SettingsContent(
-            SettingsState(false, "", "https://lecturer-nine.vercel.app", "https://pythagoras.bd", "Dhaka Ideal School", true, 25, 55, "", "1.3.0"), false,
-            none, { _, _, _ -> }, none, {}, {}, {}, {}, {}, {}, {}, none,
+            SettingsState(false, "", "https://lecturer-nine.vercel.app", "https://pythagoras.bd", "Dhaka Ideal School", true, 25, 55, "", "1.4.0"), false,
+            none, { _, _, _ -> }, none, {}, {}, {}, {}, {}, {}, {},
         )
     }
 
     @Test fun settingsSignedIn() = shot("9-settings-signed-in") {
         SettingsContent(
-            SettingsState(true, "Tanvir Ahmed", "https://lecturer-nine.vercel.app", "https://pythagoras.bd", "Dhaka Ideal School", true, 25, 55, "", "1.3.0"), false,
-            none, { _, _, _ -> }, none, {}, {}, {}, {}, {}, {}, {}, none,
+            SettingsState(true, "Tanvir Ahmed", "https://lecturer-nine.vercel.app", "https://pythagoras.bd", "Dhaka Ideal School", true, 25, 55, "", "1.4.0"), false,
+            none, { _, _, _ -> }, none, {}, {}, {}, {}, {}, {}, {},
         )
     }
 

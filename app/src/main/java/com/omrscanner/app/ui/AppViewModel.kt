@@ -50,8 +50,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val bundles: StateFlow<List<ExamBundle>> = c.exams.bundles.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val documents: StateFlow<List<DocWithPages>> = c.docs.documents.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    init { viewModelScope.launch { c.seedIfEmpty() } }
-
     fun toast(msg: String) = Toast.makeText(getApplication(), msg, Toast.LENGTH_SHORT).show()
 
     private fun io(block: suspend () -> Unit) = viewModelScope.launch {
