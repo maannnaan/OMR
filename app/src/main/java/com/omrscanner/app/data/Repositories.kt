@@ -216,8 +216,6 @@ class ExamRepository(private val db: AppDatabase, private val files: FileStore) 
         }
         f
     }
-
-    suspend fun isEmpty() = dao.examCount() == 0
 }
 
 data class DocWithPages(val doc: DocumentEntity, val pages: List<DocPageEntity>)

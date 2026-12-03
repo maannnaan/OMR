@@ -195,27 +195,67 @@ fun SectionTitle(text: String, action: String? = null, onAction: () -> Unit = {}
 
 enum class StepState { DONE, TODO, PLAIN }
 
-/** One numbered step of an exam: a circle (a tick once done), what it is, how it stands. */
+/**
+ * One numbered step of an exam: a circle (a tick once done), what it is, how it stands. [trailing] takes the
+ * place of the arrow, e.g. a small button; with no [onClick] the row is just information.
+ */
 @Composable
-fun StepRow(number: Int, title: String, detail: String, state: StepState, onClick: () -> Unit) {
+fun StepRow(number: Int, title: String, detail: String, state: StepState, onClick: (() -> Unit)?, trailing: (@Composable () -> Unit)? = null) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 76.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .heightIn(min = 76.dp).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val (bg, fg) = when (state) {
-            StepState.DONE -> Brand to Color.White
-            StepState.TODO -> WarnSoft to Warn
-            StepState.PLAIN -> InsetBg to Ink
-        }
-        Box(Modifier.size(40.dp).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
-            if (state == StepState.DONE) Text("✓", color = fg, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-            else Text("$number", color = fg, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
-        }
+        NumberCircle(number, state)
         Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
             Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Ink)
             Text(detail, fontSize = 14.sp, color = if (state == StepState.TODO) Warn else Muted)
         }
-        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = Muted)
+        when {
+            trailing != null -> trailing()
+            onClick != null -> Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = Muted)
+        }
+    }
+}
+
+/** A step's number in a circle: green with a tick once done, amber when it needs the teacher. */
+@Composable
+fun NumberCircle(number: Int, state: StepState, size: Dp = 40.dp) {
+    val (bg, fg) = when (state) {
+        StepState.DONE -> Brand to Color.White
+        StepState.TODO -> WarnSoft to Warn
+        StepState.PLAIN -> InsetBg to Ink
+    }
+    Box(Modifier.size(size).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
+        if (state == StepState.DONE) Text("✓", color = fg, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        else Text("$number", color = fg, fontWeight = FontWeight.SemiBold, fontSize = if (size < 40.dp) 15.sp else 17.sp)
+    }
+}
+
+/** A small filled button that sits at the end of a row, e.g. "Send 8". */
+@Composable
+fun SmallButton(text: String, onClick: () -> Unit, enabled: Boolean = true) {
+    Button(
+        onClick = onClick, enabled = enabled, shape = RoundedCornerShape(999.dp), modifier = Modifier.heightIn(min = 40.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = Brand, contentColor = Color.White, disabledContainerColor = Line, disabledContentColor = Muted),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+    ) { Text(text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+}
+
+/** A big tappable choice: an icon in a circle, a name, a line on what it does, and an arrow. */
+@Composable
+fun ChoiceCard(icon: ImageVector, title: String, detail: String, onClick: (() -> Unit)?, modifier: Modifier = Modifier) {
+    AppCard(modifier, onClick = onClick, padding = 16.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(48.dp).clip(CircleShape).background(BrandSoft), contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = null, tint = Brand)
+            }
+            Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+                Text(detail, fontSize = 14.sp, color = Muted, modifier = Modifier.padding(top = 2.dp))
+            }
+            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = Muted)
+        }
     }
 }
 

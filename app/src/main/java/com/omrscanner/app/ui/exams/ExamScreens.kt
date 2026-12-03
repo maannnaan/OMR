@@ -19,17 +19,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CloudDownload
-import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.DocumentScanner
+import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.QrCodeScanner
-import androidx.compose.material.icons.outlined.Quiz
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -66,10 +64,11 @@ import com.omrscanner.app.ui.components.AppCard
 import com.omrscanner.app.ui.components.Banner
 import com.omrscanner.app.ui.components.ChoiceDialog
 import com.omrscanner.app.ui.components.Chip
+import com.omrscanner.app.ui.components.ChoiceCard
 import com.omrscanner.app.ui.components.ConfirmDialog
-import com.omrscanner.app.ui.components.EmptyState
 import com.omrscanner.app.ui.components.Field
 import com.omrscanner.app.ui.components.Hint
+import com.omrscanner.app.ui.components.NumberCircle
 import com.omrscanner.app.ui.components.Pill
 import com.omrscanner.app.ui.components.PrimaryButton
 import com.omrscanner.app.ui.components.RowDivider
@@ -77,6 +76,7 @@ import com.omrscanner.app.ui.components.Screen
 import com.omrscanner.app.ui.components.SecondaryButton
 import com.omrscanner.app.ui.components.SectionTitle
 import com.omrscanner.app.ui.components.SettingRow
+import com.omrscanner.app.ui.components.SmallButton
 import com.omrscanner.app.ui.components.StepRow
 import com.omrscanner.app.ui.components.StepState
 import com.omrscanner.app.ui.components.TextDialog
@@ -85,7 +85,6 @@ import com.omrscanner.app.ui.components.plural
 import com.omrscanner.app.ui.components.text
 import com.omrscanner.app.ui.theme.Bad
 import com.omrscanner.app.ui.theme.Brand
-import com.omrscanner.app.ui.theme.BrandSoft
 import com.omrscanner.app.ui.theme.Ink
 import com.omrscanner.app.ui.theme.InsetBg
 import com.omrscanner.app.ui.theme.Muted
@@ -107,16 +106,17 @@ fun ExamBundle.meta(): String = buildList {
 /** "18 of 28 scanned", or "18 scanned" when there's no class list to count against. */
 fun ExamBundle.scannedText(): String = if (openRoll) "${sheets.size} scanned" else "${sheets.size} of $total scanned"
 
-/** How an exam stands, in a few words: what its card on Home says. */
+/** How an exam stands, in a few words: what its card on Home says, put as the thing to do next. */
 fun ExamBundle.status(): Pair<String, Tone> = when {
-    noKey && sheets.isEmpty() -> "No answer key yet" to Tone.WARN
+    noKey && fromPythagoras -> "Get the answers from Pythagoras" to Tone.WARN
+    noKey && sheets.isEmpty() -> "Add the answer key" to Tone.WARN
     noKey -> "${plural(sheets.size, "sheet")} waiting for the answer key" to Tone.WARN
-    keyGaps.isNotEmpty() -> "Answer key not finished" to Tone.WARN
+    keyGaps.isNotEmpty() -> "Finish the answer key" to Tone.WARN
     reviewCount > 0 -> "${plural(reviewCount, "sheet")} to check" to Tone.WARN
     waitingCount > 0 -> "${plural(waitingCount, "sheet")} waiting for the answer key" to Tone.WARN
     sheets.isEmpty() -> "Ready to scan" to Tone.NEUTRAL
-    fromLecturer && toUpload.isNotEmpty() -> "${toUpload.size} not sent to Lecturer.bd yet" to Tone.WARN
-    fromPythagoras && toUpload.isNotEmpty() -> "${toUpload.size} not sent to Pythagoras yet" to Tone.WARN
+    // the card's tag says where they go
+    (fromLecturer || fromPythagoras) && toUpload.isNotEmpty() -> "Send ${plural(toUpload.size, "result")}" to Tone.WARN
     else -> "${plural(sheets.size, "sheet")} scanned · average $average" to Tone.GOOD
 }
 
@@ -130,20 +130,48 @@ fun ExamsScreen(vm: AppViewModel, nav: NavController) {
         onOpen = { nav.navigate(Routes.exam(it)) },
         onNew = { nav.navigate(Routes.NEW_EXAM) },
         onSettings = { nav.navigate(Routes.SETTINGS) },
+        onDocs = { nav.navigate(Routes.DOCS) },
     )
 }
 
+/**
+ * Home: the exams, newest first, each saying what to do next. With none yet, how the app works in four
+ * steps. The document scanner is a separate tool, at the end.
+ */
 @Composable
-fun ExamsContent(bundles: List<ExamBundle>, onOpen: (Long) -> Unit, onNew: () -> Unit, onSettings: () -> Unit) {
+fun ExamsContent(bundles: List<ExamBundle>, onOpen: (Long) -> Unit, onNew: () -> Unit, onSettings: () -> Unit, onDocs: () -> Unit = {}) {
     Screen(
-        title = "Exams",
+        title = "My exams",
         actions = { IconButton(onClick = onSettings) { Icon(Icons.Outlined.Settings, contentDescription = "Settings", tint = Ink) } },
         bottom = { PrimaryButton("New exam", onNew, icon = Icons.Outlined.Add) },
     ) {
-        if (bundles.isEmpty()) item {
-            EmptyState(Icons.Outlined.Quiz, "No exams yet", "Make an exam, print its OMR sheets, then scan them after the test.")
-        }
+        if (bundles.isEmpty()) item { HowItWorks() }
         items(bundles, key = { it.exam.id }) { b -> ExamCard(b) { onOpen(b.exam.id) } }
+        item { SectionTitle("Other tools") }
+        item { ChoiceCard(Icons.Outlined.DocumentScanner, "Scan documents", "Papers and ID cards, saved as PDF", onDocs) }
+    }
+}
+
+/** The whole job in four steps, for the first visit. */
+@Composable
+private fun HowItWorks() {
+    AppCard(padding = 20.dp) {
+        Text("Mark MCQ answer sheets with your phone", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+        Text("How it works:", fontSize = 15.sp, color = Muted, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp))
+        listOf(
+            "Make an exam" to "Tap New exam below",
+            "Print the OMR sheets" to "One for each student, to fill in during the exam",
+            "Add the answer key" to "Tap the right answer to each question",
+            "Scan the filled sheets" to "Hold the phone over each sheet: the marks come at once",
+        ).forEachIndexed { i, (title, detail) ->
+            Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                NumberCircle(i + 1, StepState.PLAIN, 34.dp)
+                Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                    Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+                    Text(detail, fontSize = 14.sp, color = Muted)
+                }
+            }
+        }
     }
 }
 
@@ -167,31 +195,66 @@ private fun ExamCard(b: ExamBundle, onClick: () -> Unit) {
     }
 }
 
-// ── New exam ────────────────────────────────────────────────
+// ── New exam: first where it comes from, then (when made here) its sheet ──
 
 @Composable
 fun NewExamScreen(vm: AppViewModel, nav: NavController) {
     NewExamContent(
         signedIn = vm.settings.lecturerSignedIn,
-        school = vm.settings.schoolName,
         onBack = { nav.popBackStack() },
         onPythagoras = { nav.navigate(Routes.PYTHAGORAS) },
-        onLecturer = { nav.navigate(if (vm.settings.lecturerSignedIn) Routes.LECTURER_PAPERS else Routes.SETTINGS) },
+        onHere = { nav.navigate(Routes.MAKE_EXAM) },
+        onLecturer = { nav.navigate(if (vm.settings.lecturerSignedIn) Routes.LECTURER_PAPERS else Routes.SIGN_IN) },
+    )
+}
+
+/** One question: where does the exam come from? Each answer is one big card. */
+@Composable
+fun NewExamContent(signedIn: Boolean, onBack: () -> Unit, onPythagoras: () -> Unit, onHere: () -> Unit, onLecturer: () -> Unit) {
+    Screen(title = "New exam", onBack = onBack) {
+        item { Hint("How do you want to make it?", Modifier.padding(bottom = 4.dp), color = Ink) }
+        item {
+            ChoiceCard(
+                Icons.Outlined.QrCodeScanner, "From Pythagoras",
+                "Scan the exam's QR code from the website. Its answers and students come with it.", onPythagoras,
+            )
+        }
+        item {
+            ChoiceCard(
+                Icons.Outlined.EditNote, "Make it here",
+                "Choose how many questions and students, then print the sheets. You add the answers.", onHere,
+            )
+        }
+        item {
+            ChoiceCard(
+                Icons.Outlined.CloudDownload, "From Lecturer.bd",
+                if (signedIn) "Use one of your question papers. Its answers and students come with it." else "Sign in first, then use one of your question papers.",
+                onLecturer,
+            )
+        }
+    }
+}
+
+@Composable
+fun MakeExamScreen(vm: AppViewModel, nav: NavController) {
+    MakeExamContent(
+        school = vm.settings.schoolName,
+        onBack = { nav.popBackStack() },
         onCreate = { title, questions, options, labels, students, sets ->
-            vm.createExam(title, questions, options, labels, students, sets) { id -> nav.popBackStack(); nav.navigate(Routes.exam(id)) }
+            vm.createExam(title, questions, options, labels, students, sets) { id -> nav.popBackStack(Routes.HOME, false); nav.navigate(Routes.exam(id)) }
         },
     )
 }
 
 /**
- * A new exam, and with it its OMR sheet: how many questions, how many choices each and their letters,
- * how many students and sets. The sheet's picture follows every choice. [preview] draws it (in the
- * background in the app; at once in the screen-picture tests).
+ * An exam made on the phone, and with it its OMR sheet: its name; how many questions, how many choices each
+ * and their letters; how many students and sets. The sheet's picture follows every choice. [preview] draws it
+ * (in the background in the app; at once in the screen-picture tests).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun NewExamContent(
-    signedIn: Boolean, school: String, onBack: () -> Unit, onPythagoras: () -> Unit, onLecturer: () -> Unit,
+fun MakeExamContent(
+    school: String, onBack: () -> Unit,
     onCreate: (title: String, questions: Int, options: Int, labels: String, students: Int, sets: Int) -> Unit,
     preview: @Composable (Layout) -> ImageBitmap? = { rememberSheetPreview(it, 700) },
 ) {
@@ -215,7 +278,7 @@ fun NewExamContent(
     val sError = if (s == null || s !in 1..999) "From 1 to 999" else null
 
     Screen(
-        title = "New exam", onBack = onBack,
+        title = "Make an exam", onBack = onBack,
         bottom = {
             PrimaryButton("Create exam", {
                 tried = true
@@ -223,26 +286,17 @@ fun NewExamContent(
             })
         },
     ) {
+        item { Field(title, { title = it }, "Exam name", error = titleError, hint = "Printed on the sheets, for example Physics class test") }
+
+        item { SectionTitle("Questions") }
         item {
-            SourceCard(Icons.Outlined.QrCodeScanner, "From Pythagoras", "Scan the exam's Sync QR or type its Exam ID. Its answer keys, marks and students come with it, then scanning starts.", onPythagoras)
-        }
-        item {
-            SourceCard(
-                Icons.Outlined.CloudDownload, "From Lecturer.bd",
-                if (signedIn) "Pick a question paper. Its answer keys and students come with it." else "Sign in first, then pick one of your question papers.",
-                onLecturer,
-            )
-        }
-        item { SectionTitle("Or make one here") }
-        item { Field(title, { title = it }, "Exam name", error = titleError) }
-        item {
-            Field(questions, { questions = it }, "Number of questions (MCQ)", number = true, error = if (tried || questions.isNotEmpty()) qError else null)
+            Field(questions, { questions = it }, "How many questions (MCQ)", number = true, error = if (tried || questions.isNotEmpty()) qError else null)
             FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(20, 25, 30, 50, 100).forEach { v -> Chip("$v", q == v, { questions = "$v" }) }
             }
         }
         item {
-            FormLabel("Choices per question")
+            FormLabel("Choices in each question")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 (2..6).forEach { v -> Chip("$v", options == v, { options = v }, Modifier.weight(1f)) }
             }
@@ -253,39 +307,25 @@ fun NewExamContent(
                 listOf("ABC", "BANGLA", "123").forEach { l -> Chip(labelsFor(l, options).joinToString(" "), letters == l, { letters = l }) }
             }
         }
+
+        item { SectionTitle("Students") }
         item {
             Field(
-                students, { students = it }, "Number of students", number = true,
+                students, { students = it }, "How many students", number = true,
                 error = if (tried || students.isNotEmpty()) sError else null,
-                hint = "Their rolls are 1, 2, 3… You can add names later.",
+                hint = "Their rolls are 1, 2, 3… You can add their names later.",
             )
         }
         item {
-            FormLabel("Question sets", "Different versions of the paper, each with its own answer key.")
+            FormLabel("Question sets", "Different versions of the question paper (set 101, 102…), each with its own answers. Choose 1 if everyone gets the same paper.")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 (1..4).forEach { v -> Chip("$v", sets == v, { sets = v }, Modifier.weight(1f)) }
             }
         }
+
         item { SectionTitle("Your OMR sheet") }
         item { SheetPicture(preview(layout), widthFraction = 0.7f) }
-        item { Hint("You can still change it before printing, in the exam's OMR sheets step.") }
-    }
-}
-
-/** A place to bring an exam in from: an icon, its name, a line on what comes with it. */
-@Composable
-private fun SourceCard(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, detail: String, onClick: () -> Unit) {
-    AppCard(onClick = onClick, padding = 16.dp) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(44.dp).clip(CircleShape).background(BrandSoft), contentAlignment = Alignment.Center) {
-                Icon(icon, contentDescription = null, tint = Brand)
-            }
-            Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Ink)
-                Text(detail, fontSize = 14.sp, color = Muted)
-            }
-            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = Muted)
-        }
+        item { Hint("You can still change it before printing.") }
     }
 }
 
@@ -321,7 +361,7 @@ fun ExamScreen(vm: AppViewModel, nav: NavController, id: Long) {
                 if (b.fromPythagoras) vm.sendToPythagoras(b, done) else vm.uploadResults(b, done)
             }
         },
-        onSignIn = { nav.navigate(Routes.SETTINGS) },
+        onSignIn = { nav.navigate(Routes.SIGN_IN) },
         fetching = fetching,
         onGetAnswers = {
             if (b.fromPythagoras) { if (!fetching) { fetching = true; vm.getPythagorasAnswers(b) { fetching = false } } }
@@ -339,8 +379,9 @@ fun ExamScreen(vm: AppViewModel, nav: NavController, id: Long) {
 }
 
 /**
- * One exam: its three steps, then the results. The sheets can be scanned before the answer key is in: they
- * wait, and are marked as soon as it comes ([onGetAnswers]: fetch it from Pythagoras, or open the key).
+ * One exam: its steps in the order they're done (print the sheets, add the answer key, scan, and for an exam
+ * from a website, send the results back), then the results. The sheets can be scanned before the answer key
+ * is in: they wait, and are marked as soon as it comes ([onGetAnswers]: fetch it from Pythagoras, or open the key).
  */
 @Composable
 fun ExamContent(
@@ -350,17 +391,6 @@ fun ExamContent(
     fetching: Boolean = false, onGetAnswers: () -> Unit = onKey,
 ) {
     var showMissing by rememberSaveable { mutableStateOf(false) }
-    val keyReady = !b.noKey && b.keyGaps.isEmpty()
-    val keyDetail = when {
-        b.noKey && b.fromPythagoras -> "Not here yet: get it from Pythagoras"
-        b.noKey -> if (b.sheets.isEmpty()) "Not added yet · you can scan first" else "Not added yet"
-        b.keyGaps.isNotEmpty() -> if (b.exam.setCode) "${plural(b.keyGaps.size, "set")} not finished" else "${b.keyDone(b.sets.first())} of ${b.n} answered"
-        b.fromPythagoras -> "From Pythagoras · " + if (b.exam.setCode) "all ${plural(b.sets.size, "set")}" else "done"
-        b.exam.setCode -> "Done for all ${plural(b.sets.size, "set")}"
-        else -> "Done"
-    }
-    val scanDetail = if (b.sheets.isEmpty()) "After the exam, scan the filled sheets" else b.scannedText()
-    val sheetsDetail = if (b.fromPythagoras) "The same sheet the website prints" else "Make and print one for each student"
     val toCheck = b.sheets.sortedBy { it.scannedAt }.firstOrNull { b.needsCheck(it) }
 
     Screen(
@@ -370,20 +400,26 @@ fun ExamContent(
     ) {
         item {
             AppCard {
-                StepRow(1, "Answer key", keyDetail, if (keyReady) StepState.DONE else StepState.TODO, onKey)
+                PrintStep(b, onPrint)
                 RowDivider()
-                StepRow(2, "OMR sheets", sheetsDetail, StepState.PLAIN, onPrint)
+                KeyStep(b, onKey)
                 RowDivider()
-                StepRow(3, "Scan", scanDetail, if (b.sheets.isNotEmpty() && !b.openRoll && b.left == 0) StepState.DONE else StepState.PLAIN, onScan)
+                StepRow(
+                    3, "Scan the sheets", if (b.sheets.isEmpty()) "After the exam, scan the filled sheets" else b.scannedText(),
+                    if (b.sheets.isNotEmpty() && !b.openRoll && b.left == 0) StepState.DONE else StepState.PLAIN, onScan,
+                )
+                if (b.fromLecturer || b.fromPythagoras) {
+                    RowDivider()
+                    SendStep(b, signedIn, uploading, onUpload, onSignIn, onCheck = { toCheck?.let { onSheet(it.id) } })
+                }
             }
         }
-        if (b.fromLecturer) item { LecturerCard(b, signedIn, uploading, onUpload, onSignIn) }
-        if (b.fromPythagoras) item { PythagorasCard(b, uploading, onUpload, fetching, onGetAnswers) }
 
         item { SectionTitle("Results", action = if (b.sheets.isNotEmpty()) "Share" else null, onAction = onShare) }
         if (b.sheets.isEmpty()) {
             item { Hint("Scanned sheets show up here, with each student's marks.") }
         } else {
+            // first what needs the teacher, then the marks
             if (b.waitingCount > 0) item {
                 val n = b.waitingCount
                 Banner(
@@ -394,16 +430,75 @@ fun ExamContent(
                     onAction = { if (!fetching) onGetAnswers() },
                 )
             }
-            if (b.pointsList.isNotEmpty()) item { SummaryCard(b, onAnalysis) }
             if (toCheck != null) item {
                 Banner(
                     "${plural(b.reviewCount, "sheet")} need${if (b.reviewCount == 1) "s" else ""} a look before the marks are final.",
                     action = "Check", onAction = { onSheet(toCheck.id) },
                 )
             }
+            if (b.pointsList.isNotEmpty()) item { SummaryCard(b, onAnalysis) }
             item { ResultsCard(b, onSheet) }
             if (b.unmatched.isNotEmpty()) item { NotScannedCard(b, showMissing) { showMissing = !showMissing } }
         }
+    }
+}
+
+/** Step 1: the OMR sheets to print. Once sheets are scanned they were evidently printed. */
+@Composable
+private fun PrintStep(b: ExamBundle, onPrint: () -> Unit) = StepRow(
+    1, "Print the OMR sheets",
+    when {
+        b.fromPythagoras -> "Same sheet as on the website"
+        b.openRoll -> "As many as you need"
+        else -> "One for each of the ${plural(b.total, "student")}"
+    },
+    if (b.sheets.isNotEmpty()) StepState.DONE else StepState.PLAIN, onPrint,
+)
+
+/** Step 2: the answer key, set by set. Sheets can be scanned before it. */
+@Composable
+private fun KeyStep(b: ExamBundle, onKey: () -> Unit) = StepRow(
+    2, "Answer key",
+    when {
+        b.noKey && b.fromPythagoras -> "Not here yet: get it from Pythagoras"
+        b.noKey && b.sheets.isEmpty() -> "Not added yet · you can scan first"
+        b.noKey -> "Not added yet · ${plural(b.sheets.size, "sheet")} waiting"
+        b.keyGaps.isNotEmpty() -> if (b.exam.setCode) "${plural(b.keyGaps.size, "set")} not finished" else "${b.keyDone(b.sets.first())} of ${b.n} answered"
+        b.fromPythagoras -> "From Pythagoras · " + if (b.exam.setCode) b.allSets() else "done"
+        b.exam.setCode -> "Done for " + b.allSets()
+        else -> "Done"
+    },
+    if (!b.noKey && b.keyGaps.isEmpty()) StepState.DONE else StepState.TODO, onKey,
+)
+
+/** "both sets", "all 4 sets". */
+private fun ExamBundle.allSets() = if (sets.size == 2) "both sets" else "all ${plural(sets.size, "set")}"
+
+/**
+ * Step 4, for an exam from Pythagoras or Lecturer.bd: sending the marks back to the website. Its button sends
+ * the checked ones it doesn't have yet; sheets that need a look, or wait for the key, go once they're ready.
+ */
+@Composable
+private fun SendStep(b: ExamBundle, signedIn: Boolean, sending: Boolean, onSend: () -> Unit, onSignIn: () -> Unit, onCheck: () -> Unit) {
+    val ready = b.toUpload.size
+    val site = if (b.fromLecturer) "Lecturer.bd" else "Pythagoras"
+    val sent = b.uploadedCount
+    val title = "Send to $site"
+    when {
+        b.sheets.isEmpty() -> StepRow(4, title, "The marks, once the sheets are scanned", StepState.PLAIN, null)
+        b.fromLecturer && !signedIn -> StepRow(4, title, "Sign in to Lecturer.bd first", StepState.TODO, onSignIn)
+        ready > 0 -> StepRow(
+            4, title, if (sent == 0) "${plural(ready, "result")} ready" else "$sent of ${b.sheets.size} sent",
+            StepState.TODO, if (sending) null else onSend,
+        ) { SmallButton(if (sending) "Sending…" else "Send $ready", onSend, enabled = !sending) }
+        b.reviewCount > 0 -> StepRow(
+            4, title, if (sent == 0) "First check the ${plural(b.reviewCount, "sheet")} that need${if (b.reviewCount == 1) "s" else ""} a look" else "$sent sent · check the other ${b.reviewCount} first",
+            StepState.TODO, onCheck,
+        )
+        b.waitingCount > 0 -> StepRow(
+            4, title, if (sent == 0) "The marks, once the answer key is in" else "$sent sent · the rest wait for the answer key", StepState.PLAIN, null,
+        )
+        else -> StepRow(4, title, "All ${plural(sent, "result")} sent", StepState.DONE, null)
     }
 }
 
@@ -443,13 +538,16 @@ private fun ResultsCard(b: ExamBundle, onSheet: (Long) -> Unit) {
 @Composable
 private fun ResultRow(b: ExamBundle, s: SheetEntity, onClick: () -> Unit) {
     val known = b.student(s.roll) != null
+    val name = b.nameOf(s)
+    // without a class list the name is the roll already, so the line under it needn't say it again
+    val detail = listOfNotNull("Roll ${s.roll.ifBlank { "—" }}".takeIf { it != name }, "Set ${s.setCode}".takeIf { b.exam.setCode }).joinToString(" · ")
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(b.nameOf(s), fontSize = 16.sp, fontWeight = FontWeight.Medium, color = if (known) Ink else Warn, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("Roll ${s.roll.ifBlank { "—" }}" + if (b.exam.setCode) " · Set ${s.setCode}" else "", fontSize = 14.sp, color = Muted)
+            Text(name, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = if (known) Ink else Warn, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (detail.isNotEmpty()) Text(detail, fontSize = 14.sp, color = Muted)
         }
         if (b.needsCheck(s)) Pill(b.flagText(s), Tone.WARN, Modifier.padding(horizontal = 8.dp))
         if (b.waiting(s)) Pill("No key yet", Tone.NEUTRAL, Modifier.padding(start = 8.dp))
@@ -472,78 +570,6 @@ private fun NotScannedCard(b: ExamBundle, open: Boolean, onToggle: () -> Unit) {
                 Text("Roll ${st.roll}", fontSize = 14.sp, color = Muted)
             }
         }
-    }
-}
-
-/** On an exam from a Lecturer.bd paper: how many results are there, and sending the rest. */
-@Composable
-private fun LecturerCard(b: ExamBundle, signedIn: Boolean, uploading: Boolean, onUpload: () -> Unit, onSignIn: () -> Unit) {
-    val ready = b.toUpload.size
-    AppCard(padding = 16.dp) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(44.dp).clip(CircleShape).background(BrandSoft), contentAlignment = Alignment.Center) {
-                Icon(Icons.Outlined.CloudUpload, contentDescription = null, tint = Brand)
-            }
-            Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                Text("Lecturer.bd", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Ink)
-                Text(
-                    when {
-                        b.sheets.isEmpty() -> "The results go to this paper on Lecturer.bd."
-                        ready == 0 && b.reviewCount == 0 -> "All ${plural(b.uploadedCount, "result")} sent."
-                        ready == 0 -> "${b.uploadedCount} sent. Check the rest first."
-                        else -> "${b.uploadedCount} of ${b.sheets.size} sent."
-                    },
-                    fontSize = 14.sp, color = Muted,
-                )
-            }
-        }
-        when {
-            b.sheets.isEmpty() -> {}
-            !signedIn -> SecondaryButton("Sign in to send results", onSignIn, Modifier.fillMaxWidth().padding(top = 12.dp), color = Brand)
-            ready > 0 -> SecondaryButton(
-                if (uploading) "Sending…" else "Send ${plural(ready, "result")}", onUpload,
-                Modifier.fillMaxWidth().padding(top = 12.dp), enabled = !uploading, icon = Icons.Outlined.CloudUpload, color = Brand,
-            )
-        }
-    }
-}
-
-/** On an exam from Pythagoras: how many results the website has, and sending the rest. */
-@Composable
-private fun PythagorasCard(b: ExamBundle, sending: Boolean, onSend: () -> Unit, fetching: Boolean, onGetAnswers: () -> Unit) {
-    val ready = b.toUpload.size
-    val site = b.exam.pyServer?.let { com.omrscanner.app.data.pythagoras.host(it) } ?: "the website"
-    AppCard(padding = 16.dp) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(44.dp).clip(CircleShape).background(BrandSoft), contentAlignment = Alignment.Center) {
-                Icon(Icons.Outlined.CloudUpload, contentDescription = null, tint = Brand)
-            }
-            Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                Text("Pythagoras · ${b.exam.pyExamCode}", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
-                    when {
-                        b.noKey -> "The answers aren't here yet. Get them from $site when you're online; the sheets scanned till then are marked at once."
-                        b.sheets.isEmpty() -> "The results go to $site, to the students' result page."
-                        ready == 0 && b.reviewCount == 0 -> "All ${plural(b.uploadedCount, "result")} sent."
-                        ready == 0 -> "${b.uploadedCount} sent. Check the rest first."
-                        else -> "${b.uploadedCount} of ${b.sheets.size} sent."
-                    },
-                    fontSize = 14.sp, color = Muted,
-                )
-            }
-        }
-        if (b.noKey) SecondaryButton(
-            if (fetching) "Getting the answers…" else "Get the answers", onGetAnswers,
-            Modifier.fillMaxWidth().padding(top = 12.dp), enabled = !fetching, icon = Icons.Outlined.CloudDownload, color = Brand,
-        )
-        if (ready > 0) SecondaryButton(
-            if (sending) "Sending…" else "Send ${plural(ready, "result")}", onSend,
-            Modifier.fillMaxWidth().padding(top = 12.dp), enabled = !sending, icon = Icons.Outlined.CloudUpload, color = Brand,
-        )
-        if (b.sheets.isNotEmpty() && !b.noKey) Text(
-            "Students see them at $site/result once the exam's results are published on the website.",
-            fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 10.dp),
-        )
     }
 }
 
