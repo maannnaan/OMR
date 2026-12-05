@@ -63,17 +63,27 @@ How a sheet is marked: two firm marks on one question count as wrong by default;
 |---|---|---|
 | ![English OMR sheet](app/src/test/snapshots/images/com.omrscanner.app_SheetsTest_english_sheet-english-30.png) | ![Bangla OMR sheet](app/src/test/snapshots/images/com.omrscanner.app_SheetsTest_bangla_sheet-bangla-50.png) | ![100-question OMR sheet](app/src/test/snapshots/images/com.omrscanner.app_SheetsTest_hundred_sheet-english-100.png) |
 
+`docs/DocScreensTest.kt` draws the document scanner's screens the same way, with sample scans:
+
+| Documents | A document | A page | Trim & straighten | Share as PDF |
+|---|---|---|---|---|
+| ![Documents](app/src/test/snapshots/images/com.omrscanner.app.docs_DocScreensTest_documents_10-documents.png) | ![A document](app/src/test/snapshots/images/com.omrscanner.app.docs_DocScreensTest_document_11-document.png) | ![A page](app/src/test/snapshots/images/com.omrscanner.app.docs_DocScreensTest_page_12-page.png) | ![Trim and straighten](app/src/test/snapshots/images/com.omrscanner.app.docs_DocScreensTest_trim_13-trim.png) | ![Share as PDF](app/src/test/snapshots/images/com.omrscanner.app.docs_DocScreensTest_export_14-export.png) |
+
 `gradlew recordPaparazziDebug` writes the pictures to `app/src/test/snapshots/images`; the normal test run draws them too, so a screen that can't be drawn fails the build.
 
 ### Document scanner (Home → Other tools → Scan documents)
-- **Scan document** opens Google's ML Kit scanner: live edge detection, auto-capture, crop handles, perspective correction and background removal, on-device.
+- **Scan pages** opens Google's ML Kit scanner (live edge detection, auto-capture, crop handles, perspective correction, gallery import; on the phone). Before the first scan, and on the empty screen, three tips for a sharp scan: a darker surface behind the paper, the whole page in view, no shadow across it.
 - **Scan ID card** captures the front and then the back, and puts both on **one A4 page at true card size** (85.6 × 54 mm), so a printout works as a photocopy.
-- **Document editor:** rename, add pages, add an ID card, reorder pages with ‹ ›, reverse the order, delete.
-- **Page editor:** Original / Enhanced / Grayscale / B & W (OpenCV adaptive threshold) filters, rotate, delete.
-- **Export PDF:** page size (A4, Letter, Fit to scan), quality, page numbers. Then **Share**, or **Save** to `Downloads/OMR Scanner`.
+- **Pages come out like good photocopies.** Each page's own lighting is worked out and divided away, so shadows, yellow paper and dim corners go and the paper turns white; then the contrast is stretched from the darkest ink and the text sharpened. Four looks: **Clean** (colour kept, the default), **Grey**, **B & W** (black text on white: no speckles, thick strokes stay solid, fine strokes and dots stay) and **Original**. A look is drawn when the page is shown, never saved over the picture, so it can be changed any time.
+- **Pages come out upright.** Each new page is checked for which way up its text is (Bangla by where the মাত্রা sits in each line, English by letters rising above the line against those dropping below), and turned if it was scanned sideways or upside down. Only when the text is sure: a form or a photo it can't read stays as it is. A banner says what was turned, with **Undo**; Settings → Documents turns it off.
+- **Documents:** a card per document with its first page. Long-press or ⋮ to share, rename or delete; a search box once there are six or more.
+- **A document:** its pages numbered in the order the PDF follows. **Hold a page and drag it** to move it (TalkBack: the page's Move earlier / Move later actions). ⋮ adds an ID card, reverses the order, shares the pages as photos, or deletes the document.
+- **A page:** swipe between pages, pinch or double-tap to zoom, **hold to compare** with the page as scanned. Under it, each look drawn on that very page, and **Use for all pages**. Tools: **Trim**, **Turn**, **Retake** (scan just that page again; it keeps its place and look), **Delete**.
+- **Trim & straighten:** drag the four corners onto the paper's corners (a magnifier shows the corner close up), and turn the slider (±15°) until the lines lie level. **Auto** finds the paper's edges and the angle; **Reset** undoes both. Kept beside the picture, so it can be changed later.
+- **Share as PDF:** a name; **For WhatsApp** (150 dpi), **Standard** (200 dpi) or **For printing** (300 dpi), each with what the PDF will weigh, measured on the document's own pages; page size (A4, Letter, Fit to scan); page numbers. Then **Share PDF**, **Save** to `Downloads/OMR Scanner`, or **As photos** (a JPG per page). The app writes the PDF itself: colour and grey pages as JPEG, black-and-white pages at one bit a pixel, so a B & W page at 300 dpi stays near 100 KB even when packed with small text.
 
 ### Settings
-**Your school**: the name printed on new sheets. **Scanning**: whether it takes the photo by itself. **Websites**: the Pythagoras website an Exam ID is looked up on (pythagoras.bd unless changed), and the Lecturer.bd account (tap to sign in or out). Under **Advanced**: the steepest angle a photo may be taken at (default 25°), how much lighter a mark must be to count as rubbed out (default 55%), the Lecturer.bd address, and your own question-bank server.
+**Your school**: the name printed on new sheets. **Scanning**: whether it takes the photo by itself. **Documents**: whether new pages are turned upright by themselves. **Websites**: the Pythagoras website an Exam ID is looked up on (pythagoras.bd unless changed), and the Lecturer.bd account (tap to sign in or out). Under **Advanced**: the steepest angle a photo may be taken at (default 25°), how much lighter a mark must be to count as rubbed out (default 55%), the Lecturer.bd address, and your own question-bank server.
 
 ---
 
@@ -142,6 +152,14 @@ OMR_SIM_PHOTOS=25 ./gradlew testDebugUnitTest --tests '*OmrSimulationTest'   # 3
 
 `OMR_SIM_ONLY=30x4` runs one layout, and `OMR_SIM_SAVE=1` keeps unread photos in `app/build/omr-sim`. The test also prints how dark the reader measured empty bubbles, erased marks and pen fills: about 0–0.09, 0.08–0.27 and 0.38–0.86. `OmrReader`'s thresholds sit in those gaps. (`tools/omr_simulation.py` ports the reader of app 1.2 and before.)
 
+### The document scanner, tested the same way
+`app/src/test/java/com/omrscanner/app/docs/` draws pages of Bangla (in the Kalpurush font) and English text, with headings, tables and thick rules, and "photographs" them: light falling off across the page, a shadow, yellowish paper, blur, noise; for trimming, lying at a slant on a desk.
+- `CleanTest`: **Clean** turns at least 98.5% of the paper white (97% under a deep shadow) and keeps the text dark; **B & W** keeps every mark of the text (dots, decimal points, hairlines) and the thick rule solid, with no specks, and strokes as thick as printed.
+- `OrientationTest`: 120 pages turned every way, at text sizes from 8 to 16 pt and some tilted a little, must come out right at least 95% of the time and **never be turned wrong**; a page of only a few lines is never turned wrong either, and pages with no text are left alone.
+- `PageGeometryTest`: the page's corners found within 2% on dark, grey and light surfaces; a page already cropped is never cut into; crooked text levelled within 0.3°; a turned page trims the same as it shows.
+- `PdfWriterTest`: the PDFs open in an independent reader (Apache PDFBox) with the right pages, title and page numbers, and each page draws what was put on it; a page packed with small text at 300 dpi in B & W stays under 130 KB.
+- `DocScreensTest`: the document screens drawn with these pages.
+
 ### Printing tips
 - Print at **100 % / actual size** on A4 with a laser printer. Don't use "fit to page".
 - Keep the four black corner squares, the small square next to the top-left one and the row of small squares between the bottom ones clear of writing. The blank paper below the sheet can be cut off.
@@ -200,7 +218,7 @@ POST /api/omr/results  { examCode, token, results: [{ setCode, rollNumber, answe
 POST /api/omr/publish  { examCode, token, publish: true | false }   → { publish: { at } }   (at: ISO time, or null when hidden)
 ```
 
-`answerKey[i]` and `answers[i]` are the option of question i + 1 (0-based); an answer is -1 when blank or filled twice (`multiMarked` says which). The counts don't overlap, and `score` is the marks the website shows and ranks by. The client is `data/pythagoras/PythagorasApi.kt`. Database version 3 adds the exam's website, Exam ID, token and marking; version 4 what the website holds for each sheet, deleted sheets' results to take off, and whether the results are published (migrations in `AppDatabase.kt`; every version's layout is kept in `app/schemas`, and `MigrationTest` runs the upgrade from 3 on SQLite and checks it ends up as a new install's).
+`answerKey[i]` and `answers[i]` are the option of question i + 1 (0-based); an answer is -1 when blank or filled twice (`multiMarked` says which). The counts don't overlap, and `score` is the marks the website shows and ranks by. The client is `data/pythagoras/PythagorasApi.kt`. Database version 3 adds the exam's website, Exam ID, token and marking; version 4 what the website holds for each sheet, deleted sheets' results to take off, and whether the results are published; version 5 each document page's trim and straightening (migrations in `AppDatabase.kt`; every version's layout is kept in `app/schemas`, and `MigrationTest` runs the upgrades from 3 and from 4 on SQLite and checks each ends up as a new install's).
 
 ## Lecturer.bd
 
@@ -245,8 +263,13 @@ app/src/main/java/com/omrscanner/app/
 │   ├── OmrReader.kt          perspective correction + bubble reading
 │   └── FrameUtils.kt         CameraX frame → OpenCV Mat
 ├── docs/                     ── document scanner ──
-│   ├── ImageOps.kt           filters, rotation, ID card page
-│   └── PdfExporter.kt        multi-page PDF
+│   ├── Clean.kt              the looks: lighting fix, Clean, Grey, B & W (plain OpenCV, tested on the computer)
+│   ├── Orientation.kt        which way up a page's text is
+│   ├── PageGeometry.kt       page edges, trim, straighten
+│   ├── ImageOps.kt           picture file → finished page on the phone (trim, straighten, look, turn), cache, ID card page
+│   ├── PdfWriter.kt          a small PDF writer: JPEG and one-bit pages, page numbers, title
+│   ├── PdfLayout.kt          page sizes, qualities, where a page goes on paper
+│   └── PdfExporter.kt        a document → PDF, and its size measured
 ├── data/
 │   ├── db/                   Room entities, DAOs, database
 │   ├── bank/QuestionBank.kt  remote API + sample bank
@@ -263,7 +286,7 @@ app/src/main/java/com/omrscanner/app/
     ├── theme/Theme.kt        Lecturer.bd's palette: white cards, warm grey page, one green
     ├── exams/                home, new exam, exam, exam settings, students, answer key, answer sheets, sheet check, analysis, Lecturer.bd papers, From Pythagoras
     ├── scan/OmrScanScreen.kt camera + live detection
-    ├── docs/                 documents, ML Kit launcher, editor, page editor, export
+    ├── docs/                 documents, a document, a page, trim & straighten, the PDF sheet, ML Kit launcher
     └── settings/             settings
 tools/omr_simulation.py       algorithm test bench (Python + OpenCV)
 ```

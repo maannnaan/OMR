@@ -23,9 +23,17 @@ import com.omrscanner.app.data.pythagoras.SyncLink
 import com.omrscanner.app.data.pythagoras.host
 import com.omrscanner.app.data.pythagoras.toPublishAt
 import com.omrscanner.app.ui.components.plural
+import com.omrscanner.app.ui.docs.PageArt
+import com.omrscanner.app.docs.Look
 import com.omrscanner.app.docs.PageSize
 import com.omrscanner.app.docs.PdfExporter
 import com.omrscanner.app.docs.PdfQuality
+import com.omrscanner.app.docs.Quad
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlin.math.abs
 import com.omrscanner.app.omr.OmrReader
 import com.omrscanner.app.omr.SheetCode
 import com.omrscanner.app.omr.SheetPdf
@@ -281,28 +289,110 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val ExamBundle.copies get() = if (openRoll) 1 else total
 
     // ── documents ───────────────────────────────────────────
+    /** Page pictures for the document screens, drawn off the main thread, a few at a time so scrolling stays smooth. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val art: PageArt = object : PageArt {
+        private val drawing = Dispatchers.Default.limitedParallelism(3)
+        override fun cached(page: DocPageEntity, maxDim: Int, look: Look) = c.docs.cachedThumbnail(page.copy(rotation = 0), maxDim, look)
+        override suspend fun render(page: DocPageEntity, maxDim: Int, look: Look) = withContext(drawing) { c.docs.thumbnail(page.copy(rotation = 0), maxDim, look) }
+        override suspend fun picture(page: DocPageEntity, maxDim: Int) = withContext(drawing) { c.docs.picture(page, maxDim) }
+    }
+
+    /**
+     * What the last scan did, for the banner on the document it went into: how many pages it added, whether they
+     * are still being checked for which way up they are, and those turned upright (Undo turns them back).
+     */
+    data class ScanNote(val docId: Long, val added: Int, val checking: Boolean, val turned: Map<Long, Int> = emptyMap())
+
+    var scanNote by mutableStateOf<ScanNote?>(null)
+        private set
+
+    /**
+     * Pages from the document scanner: saved, the document opened at once, and then each page checked for which
+     * way up it is and turned upright if it was scanned sideways or upside down (when the setting is on).
+     */
     fun importScan(uris: List<Uri>, idCard: Boolean, intoDoc: Long?, opened: (Long) -> Unit) = io {
         if (uris.isEmpty()) return@io
         val stamp = SimpleDateFormat("d MMM, h:mm a", Locale.getDefault()).format(Date())
-        val title = if (idCard) "ID card — front & back" else "Scan $stamp"
-        val id = c.docs.importScan(uris, idCard, intoDoc, title)
-        if (idCard && uris.size < 2) toast("Only one side was scanned — saved as a normal page")
-        opened(id)
+        val title = if (idCard && uris.size >= 2) "ID card" else "Scan $stamp"
+        val r = c.docs.importScan(uris, idCard, intoDoc, title)
+        if (idCard && uris.size < 2) toast("Only one side was scanned, so it's saved as a normal page")
+        opened(r.docId)
+        if (!settings.autoTurn || r.docPages.isEmpty()) return@io
+        scanNote = ScanNote(r.docId, r.added, checking = true)
+        val turned = c.docs.turnUpright(r.docPages)
+        if (scanNote?.docId == r.docId) scanNote = if (turned.isEmpty()) null else ScanNote(r.docId, r.added, checking = false, turned = turned)
     }
+
+    fun undoTurns() {
+        val note = scanNote ?: return
+        scanNote = null
+        io { c.docs.undoTurns(note.turned) }
+    }
+
+    fun dismissScanNote() { scanNote = null }
+
+    /** A page scanned again: its new picture takes the old one's place (and look), turned upright if need be. */
+    fun retake(p: DocPageEntity, uris: List<Uri>) = io {
+        if (uris.isEmpty() || !c.docs.replacePicture(p, uris)) return@io
+        val turned = settings.autoTurn && c.docs.turnUpright(listOf(p.id)).isNotEmpty()
+        toast(if (turned) "New picture in, turned upright" else "New picture in")
+    }
+
     fun renameDoc(d: DocumentEntity, t: String) = io { c.docs.rename(d, t) }
     fun reorder(pages: List<DocPageEntity>) = io { c.docs.reorder(pages) }
-    fun updatePage(p: DocPageEntity) = io { c.docs.updatePage(p) }
+    fun setLook(p: DocPageEntity, look: Look) = io { c.docs.setLook(p, look.id) }
+    fun setLookForAll(docId: Long, look: Look) = io { c.docs.setLookForAll(docId, look.id); toast("Every page is ${look.label} now") }
+    fun turn(p: DocPageEntity) = io { c.docs.turn(p) }
+
+    /** The page trimmed to [crop] (on its picture as scanned; null or the whole picture: not trimmed) and straightened [skew]°. */
+    fun saveTrim(p: DocPageEntity, crop: Quad?, skew: Float) = io {
+        c.docs.setTrim(p, crop?.takeUnless { it.isFull() }?.encode(), if (abs(skew) < 0.05f) 0f else skew)
+    }
+
+    /** Where the page's edges are on its picture as scanned, found again; null if none can be trusted. */
+    suspend fun findEdges(p: DocPageEntity): Quad? = c.docs.findEdges(p)
+
+    /** The straightening that lays the page's lines of text level once trimmed as [p] says. */
+    suspend fun findSkew(p: DocPageEntity): Float? = c.docs.findSkew(p)
+
     fun deletePage(p: DocPageEntity) = io { c.docs.deletePage(p) }
     fun deleteDoc(id: Long) = io { c.docs.deleteDoc(id); toast("Document deleted") }
-    suspend fun thumbnail(p: DocPageEntity, maxDim: Int) = c.docs.thumbnail(p, maxDim)
 
-    fun exportPdf(pages: List<DocPageEntity>, name: String, size: PageSize, quality: PdfQuality, numbers: Boolean, action: String) = io {
-        val out: File = files.exportFile(name.ifBlank { "Scan" }.removeSuffix(".pdf") + ".pdf")
-        withContext(Dispatchers.Default) { PdfExporter.export(pages, out, size, quality, numbers) }
-        when (action) {
-            "save" -> toast("Saved to " + files.saveToDownloads(out, "application/pdf"))
-            "open" -> files.open(out, "application/pdf")
-            else -> files.share(out, "application/pdf", "Share PDF")
+    /** What the PDF of [pages] will weigh at each quality, measured on a few of its pages. */
+    suspend fun estimatePdf(pages: List<DocPageEntity>, size: PageSize, numbers: Boolean): Map<PdfQuality, Long> =
+        withContext(Dispatchers.Default) { runCatching { PdfExporter.estimate(pages, size, numbers) }.getOrDefault(emptyMap()) }
+
+    /** Makes the PDF, then shares it, saves it to Downloads ("save") or opens it ("open"), saying how big it came out. */
+    fun exportPdf(pages: List<DocPageEntity>, name: String, size: PageSize, quality: PdfQuality, numbers: Boolean, action: String, done: () -> Unit = {}) = viewModelScope.launch {
+        try {
+            val out: File = files.exportFile(name.ifBlank { "Scan" }.removeSuffix(".pdf") + ".pdf")
+            val bytes = withContext(Dispatchers.Default) { PdfExporter.export(pages, out, size, quality, numbers, name.ifBlank { null }) }
+            when (action) {
+                "save" -> toast("Saved · ${fileSize(bytes)} · " + withContext(Dispatchers.IO) { files.saveToDownloads(out, "application/pdf") })
+                "open" -> files.open(out, "application/pdf")
+                else -> files.share(out, "application/pdf", "Share PDF · ${fileSize(bytes)}")
+            }
+        } catch (e: Exception) {
+            toast(e.message ?: "Couldn't make the PDF")
         }
+        done()
     }
+
+    /** The pages as photos (JPG), for chats that show pictures better than a PDF. */
+    fun sharePhotos(pages: List<DocPageEntity>, name: String, done: () -> Unit = {}) = viewModelScope.launch {
+        try {
+            val photos = c.docs.photos(pages, name)
+            if (photos.isNotEmpty()) files.shareAll(photos, "image/jpeg", "Share ${plural(photos.size, "photo")}")
+        } catch (e: Exception) {
+            toast(e.message ?: "Couldn't make the photos")
+        }
+        done()
+    }
+}
+
+/** "640 KB", "1.2 MB". */
+fun fileSize(bytes: Long): String = when {
+    bytes >= 1000L * 1024 -> String.format(Locale.US, "%.1f MB", bytes / 1_048_576.0)
+    else -> "${(bytes + 1023) / 1024} KB"
 }

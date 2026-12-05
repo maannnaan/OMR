@@ -1,5 +1,6 @@
 package com.omrscanner.app.data
 
+import android.content.ClipData
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
@@ -40,6 +41,9 @@ class FileStore(private val context: Context) {
 
     fun exportFile(name: String) = File(dir("exports"), name.replace(Regex("[\\\\/:*?\"<>|]+"), "-"))
 
+    /** An empty folder for files made to be shared, under exports/: whatever was shared from it before is gone. */
+    fun cleanDir(name: String): File = File(dir("exports"), name).apply { deleteRecursively(); mkdirs() }
+
     fun delete(path: String?) { if (path != null) runCatching { File(path).delete() } }
 
     fun share(file: File, mime: String, title: String) {
@@ -47,6 +51,20 @@ class FileStore(private val context: Context) {
         val send = Intent(Intent.ACTION_SEND).apply {
             type = mime
             putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(send, title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    /** Several files at once, e.g. a document's pages as photos for a chat. */
+    fun shareAll(files: List<File>, mime: String, title: String) {
+        if (files.size == 1) return share(files[0], mime, title)
+        val uris = ArrayList(files.map { FileProvider.getUriForFile(context, context.packageName + ".fileprovider", it) })
+        val send = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+            type = mime
+            putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+            // The read permission goes with the clip, so the app shared to can open every file, not just the first.
+            clipData = ClipData.newRawUri(null, uris[0]).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         context.startActivity(Intent.createChooser(send, title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

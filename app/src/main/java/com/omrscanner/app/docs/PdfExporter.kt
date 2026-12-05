@@ -1,47 +1,70 @@
 package com.omrscanner.app.docs
 
-import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.RectF
-import android.graphics.pdf.PdfDocument
 import com.omrscanner.app.data.db.DocPageEntity
+import org.opencv.core.Mat
+import org.opencv.imgproc.Imgproc
 import java.io.File
-import kotlin.math.min
+import kotlin.math.max
 
-enum class PageSize(val label: String, val w: Int, val h: Int) {
-    A4("A4", 595, 842), LETTER("Letter", 612, 792), FIT("Fit to scan", 0, 0)
-}
-
-enum class PdfQuality(val label: String, val maxDim: Int) {
-    SMALL("Small", 1200), STANDARD("Standard", 1800), HIGH("High", 2600)
-}
-
-/** Builds a PDF with one page per scanned page, in the order given. */
+/** Builds a PDF with one page per scanned page, in the order given (see PdfWriter, PdfLayout). */
 object PdfExporter {
 
-    fun export(pages: List<DocPageEntity>, out: File, size: PageSize, quality: PdfQuality, pageNumbers: Boolean): File {
-        val doc = PdfDocument()
-        val numPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(110, 110, 110); textSize = 10f; textAlign = Paint.Align.CENTER }
-        val draw = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
-        pages.forEachIndexed { i, page ->
-            val bmp = ImageOps.renderPage(page, quality.maxDim) ?: return@forEachIndexed
-            val (pw, ph) = if (size == PageSize.FIT) 595 to (595f * bmp.height / bmp.width).toInt() else size.w to size.h
-            val p = doc.startPage(PdfDocument.PageInfo.Builder(pw, ph, i + 1).create())
-            // ID pages are already A4-shaped at true card size — fill the page so they print life-size
-            val margin = if (size == PageSize.FIT || page.kind == "id") 0f else 22f
-            val bottom = if (pageNumbers && size != PageSize.FIT) 18f else 0f
-            val boxW = pw - 2 * margin; val boxH = ph - 2 * margin - bottom
-            val s = min(boxW / bmp.width, boxH / bmp.height)
-            val w = bmp.width * s; val h = bmp.height * s
-            val left = (pw - w) / 2; val top = margin + (boxH - h) / 2
-            p.canvas.drawBitmap(bmp, null, RectF(left, top, left + w, top + h), draw)
-            if (pageNumbers) p.canvas.drawText("${i + 1}", pw / 2f, ph - 10f, numPaint)
-            doc.finishPage(p)
-            bmp.recycle()
-        }
+    /** Writes [pages] to [out] as a PDF; returns its size in bytes. */
+    fun export(pages: List<DocPageEntity>, out: File, size: PageSize, quality: PdfQuality, pageNumbers: Boolean, title: String?): Long {
         out.parentFile?.mkdirs()
-        out.outputStream().use { doc.writeTo(it) }
-        doc.close()
-        return out
+        out.outputStream().buffered(1 shl 16).use { os ->
+            val pdf = PdfWriter(os)
+            pages.forEachIndexed { i, page ->
+                val pl = placement(page, size, pageNumbers) ?: return@forEachIndexed
+                val look = Look.of(page.filter)
+                val m = render(page, pl, look, quality) ?: return@forEachIndexed
+                val image = PdfLayout.image(m, look, quality.jpeg)
+                m.release()
+                pdf.page(pl.pageW, pl.pageH, image, pl.x, pl.y, pl.w, pl.h, if (pageNumbers) "${i + 1}" else null)
+            }
+            pdf.finish(title)
+        }
+        return out.length()
+    }
+
+    private fun placement(page: DocPageEntity, size: PageSize, numbers: Boolean): Placement? {
+        val (w, h) = ImageOps.renderedSize(page) ?: return null
+        return PdfLayout.place(w, h, size, fullBleed = page.kind == "id", numbers = numbers)
+    }
+
+    /** The page at the pixels [quality] asks for where it sits on paper; black and white may be drawn up to them. */
+    private fun render(page: DocPageEntity, pl: Placement, look: Look, quality: PdfQuality): Mat? {
+        val bw = look == Look.BW
+        return ImageOps.renderMat(page, pl.pixels(if (bw) quality.bwDpi else quality.dpi), look, upscale = bw)
+    }
+
+    /**
+     * What the PDF of [pages] will weigh at each quality, measured: up to three of its pages (first, middle,
+     * last) drawn once at the sharpest quality, scaled down for the others and compressed at each, then scaled
+     * up to the whole document.
+     */
+    fun estimate(pages: List<DocPageEntity>, size: PageSize, pageNumbers: Boolean): Map<PdfQuality, Long> {
+        if (pages.isEmpty()) return PdfQuality.entries.associateWith { 0L }
+        val sample = listOf(0, pages.size / 2, pages.size - 1).distinct().map { pages[it] }
+        val sums = PdfQuality.entries.associateWith { 0L }.toMutableMap()
+        var measured = 0
+        for (page in sample) {
+            val pl = placement(page, size, pageNumbers) ?: continue
+            val look = Look.of(page.filter)
+            val top = render(page, pl, look, PdfQuality.HIGH) ?: continue
+            for (q in PdfQuality.entries) {
+                val px = pl.pixels(if (look == Look.BW) q.bwDpi else q.dpi)
+                val m = if (px >= max(top.cols(), top.rows())) top else PageGeometry.fit(top, px).also {
+                    if (look == Look.BW) Imgproc.threshold(it, it, 127.0, 255.0, Imgproc.THRESH_BINARY)
+                }
+                sums[q] = sums.getValue(q) + PdfLayout.image(m, look, q.jpeg).bytes
+                if (m !== top) m.release()
+            }
+            top.release()
+            measured++
+        }
+        if (measured == 0) return PdfQuality.entries.associateWith { 0L }
+        // Each page's own objects and the file's table add a little besides the pictures.
+        return sums.mapValues { (_, sum) -> sum * pages.size / measured + 1500L + 400L * pages.size }
     }
 }

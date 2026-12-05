@@ -75,7 +75,22 @@ class AppSettings(context: Context) {
         get() = _bankUrl
         set(v) { _bankUrl = v.trim(); prefs.edit().putString(K_BANK, _bankUrl).apply() }
 
+    private var _autoTurn by mutableStateOf(prefs.getBoolean(K_TURN, true))
+    private var _scanTipsSeen by mutableStateOf(prefs.getBoolean(K_TIPS, false))
+
+    /** Documents: new pages scanned sideways or upside down are turned upright, when their text says so for sure. */
+    var autoTurn: Boolean
+        get() = _autoTurn
+        set(v) { _autoTurn = v; prefs.edit().putBoolean(K_TURN, v).apply() }
+
+    /** Documents: the scanning tips have been shown once, before the first scan. */
+    var scanTipsSeen: Boolean
+        get() = _scanTipsSeen
+        set(v) { _scanTipsSeen = v; prefs.edit().putBoolean(K_TIPS, v).apply() }
+
     private companion object {
+        const val K_TURN = "doc_auto_turn"
+        const val K_TIPS = "doc_tips_seen"
         const val K_AUTO = "auto_capture"
         const val K_TILT = "max_tilt"
         const val K_ERASE = "erase_pct"

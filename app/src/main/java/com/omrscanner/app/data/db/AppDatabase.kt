@@ -12,7 +12,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ExamEntity::class, StudentEntity::class, AnswerKeyEntity::class, SheetEntity::class,
         DocumentEntity::class, DocPageEntity::class, RemovalEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -62,9 +62,21 @@ abstract class AppDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) = MIGRATION_3_4_SQL.forEach { db.execSQL(it) }
         }
 
+        /**
+         * 4 → 5: a scanned page's trim (its corners in the picture) and straighten angle, kept beside the picture
+         * rather than cut into it, so they can be changed or undone. Keeps every document and page.
+         */
+        val MIGRATION_4_5_SQL = listOf(
+            "ALTER TABLE doc_pages ADD COLUMN crop TEXT",
+            "ALTER TABLE doc_pages ADD COLUMN skew REAL NOT NULL DEFAULT 0",
+        )
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) = MIGRATION_4_5_SQL.forEach { db.execSQL(it) }
+        }
+
         fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "omr.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .fallbackToDestructiveMigration()
                 .build()
                 .also { instance = it }
