@@ -25,8 +25,8 @@ android {
         applicationId = "com.omrscanner.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 7
-        versionName = "1.6.0"
+        versionCode = 8
+        versionName = "1.7.0"
         vectorDrawables { useSupportLibrary = true }
     }
 
@@ -110,4 +110,6 @@ dependencies {
     // The real detector and reader run on simulated photos in the unit tests (OmrSimulationTest)
     testImplementation(libs.opencv.desktop)
     testImplementation(libs.sqlite.jdbc)
+    // Opens the PDFs the document export writes, as a viewer would (PdfWriterTest)
+    testImplementation(libs.pdfbox)
 }

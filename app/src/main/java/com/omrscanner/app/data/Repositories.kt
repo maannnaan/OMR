@@ -18,7 +18,9 @@ import com.omrscanner.app.data.pythagoras.PythagorasExam
 import com.omrscanner.app.data.pythagoras.PythagorasImport
 import com.omrscanner.app.data.pythagoras.ResultRow
 import com.omrscanner.app.data.pythagoras.ResultsResponse
+import com.omrscanner.app.docs.Clean
 import com.omrscanner.app.docs.ImageOps
+import com.omrscanner.app.docs.Look
 import com.omrscanner.app.omr.KeyCodec
 import com.omrscanner.app.omr.MarkCodec
 import com.omrscanner.app.omr.NO_SET
@@ -282,11 +284,14 @@ class DocRepository(private val db: AppDatabase, private val files: FileStore) {
         docs.map { d -> DocWithPages(d, pages.filter { it.docId == d.id }.sortedBy { it.position }) }
     }
 
+    /** What a scan added: to which document, how many pages, and the ids of its document pages (not ID cards). */
+    data class Imported(val docId: Long, val added: Int, val docPages: List<Long>)
+
     /**
      * Saves pages returned by the document scanner. In ID mode the first two images are the card's
      * front and back and become one page; otherwise each image is its own page.
      */
-    suspend fun importScan(uris: List<Uri>, idCard: Boolean, intoDoc: Long?, title: String): Long = withContext(Dispatchers.IO) {
+    suspend fun importScan(uris: List<Uri>, idCard: Boolean, intoDoc: Long?, title: String): Imported = withContext(Dispatchers.IO) {
         val paths = uris.mapNotNull { files.importUri(it, "docs") }
         val docId = intoDoc ?: dao.insertDoc(DocumentEntity(title = title))
         val start = dao.pagesFor(docId).size
@@ -294,16 +299,76 @@ class DocRepository(private val db: AppDatabase, private val files: FileStore) {
             listOf(DocPageEntity(docId = docId, position = start, kind = "id", imagePath = paths[0], backImagePath = paths[1])) +
                 paths.drop(2).mapIndexed { i, p -> DocPageEntity(docId = docId, position = start + 1 + i, kind = "doc", imagePath = p) }
         } else paths.mapIndexed { i, p -> DocPageEntity(docId = docId, position = start + i, kind = "doc", imagePath = p) }
-        dao.insertPages(pages)
-        docId
+        val ids = dao.insertPages(pages)
+        Imported(docId, pages.size, pages.zip(ids).filter { (p, _) -> p.kind == "doc" }.map { it.second })
+    }
+
+    /**
+     * Turns each of the pages [ids] upright where its text says for sure that it was scanned sideways or upside
+     * down (see Orientation); returns how far each one turned was turned, in degrees clockwise. Only the turn is
+     * written, so a page changed meanwhile (its look, say) keeps the change.
+     */
+    suspend fun turnUpright(ids: List<Long>): Map<Long, Int> = withContext(Dispatchers.Default) {
+        val turned = LinkedHashMap<Long, Int>()
+        for (id in ids) {
+            val p = dao.page(id)?.takeIf { it.kind == "doc" } ?: continue
+            val o = runCatching { ImageOps.orientation(p.imagePath) }.getOrNull() ?: continue
+            if (!o.sure || o.turn == 0) continue
+            dao.turnBy(id, o.turn)
+            turned[id] = o.turn
+        }
+        turned
+    }
+
+    /** Takes back what [turnUpright] did ([turns], as it returned them), leaving any turn made by hand since. */
+    suspend fun undoTurns(turns: Map<Long, Int>) = turns.forEach { (id, turn) -> dao.turnBy(id, 360 - turn) }
+
+    /** A quarter turn clockwise. */
+    suspend fun turn(page: DocPageEntity) = dao.turnBy(page.id, 90)
+
+    suspend fun setLook(page: DocPageEntity, look: String) = dao.setFilter(page.id, look)
+
+    /** Where the page is trimmed to on its picture (null: not trimmed) and how far it is straightened. */
+    suspend fun setTrim(page: DocPageEntity, crop: String?, skew: Float) = dao.setTrim(page.id, crop, skew)
+
+    /**
+     * Retake: a new picture (two for an ID card: front and back) for [page], in the same place and the same
+     * look. The old trim, straightening and turn belonged to the old picture, so they go.
+     */
+    suspend fun replacePicture(page: DocPageEntity, uris: List<Uri>): Boolean = withContext(Dispatchers.IO) {
+        val paths = uris.mapNotNull { files.importUri(it, "docs") }
+        if (paths.isEmpty()) return@withContext false
+        val id = page.kind == "id" && paths.size >= 2
+        val now = dao.page(page.id) ?: page
+        dao.updatePages(listOf(now.copy(kind = if (id) "id" else "doc", imagePath = paths[0], backImagePath = if (id) paths[1] else null, rotation = 0, crop = null, skew = 0f)))
+        files.delete(now.imagePath); files.delete(now.backImagePath)
+        paths.drop(if (id) 2 else 1).forEach { files.delete(it) }
+        true
+    }
+
+    /** Draws every page of [docId] in [look] (a Look id). */
+    suspend fun setLookForAll(docId: Long, look: String) = dao.setFilterOf(docId, look)
+
+    /**
+     * Each of [pages] finished as a JPEG photo for sharing: the long side [maxDim] pixels, named after the
+     * document ("Notes 1.jpg", …). Photos shared before are cleared out first.
+     */
+    suspend fun photos(pages: List<DocPageEntity>, name: String, maxDim: Int = 2000): List<File> = withContext(Dispatchers.Default) {
+        val dir = files.cleanDir("photos")
+        val base = name.ifBlank { "Page" }.replace(Regex("[\\\\/:*?\"<>|]+"), "-").take(60)
+        pages.mapIndexedNotNull { i, p ->
+            val m = runCatching { ImageOps.renderMat(p, maxDim) }.getOrNull() ?: return@mapIndexedNotNull null
+            val f = File(dir, if (pages.size == 1) "$base.jpg" else "$base ${i + 1}.jpg")
+            f.writeBytes(Clean.jpeg(m, 88))
+            m.release()
+            f
+        }
     }
 
     suspend fun rename(doc: DocumentEntity, title: String) = dao.updateDoc(doc.copy(title = title))
 
-    /** Writes the given order back as positions 0..n-1. */
-    suspend fun reorder(pages: List<DocPageEntity>) = dao.updatePages(pages.mapIndexed { i, p -> p.copy(position = i) })
-
-    suspend fun updatePage(p: DocPageEntity) = dao.updatePages(listOf(p))
+    /** Writes the given order back as positions 0..n-1 (only the positions: nothing else of the pages changes). */
+    suspend fun reorder(pages: List<DocPageEntity>) = db.withTransaction { pages.forEachIndexed { i, p -> dao.setPosition(p.id, i) } }
 
     suspend fun deletePage(p: DocPageEntity) {
         files.delete(p.imagePath); files.delete(p.backImagePath); dao.deletePage(p.id)
@@ -315,5 +380,19 @@ class DocRepository(private val db: AppDatabase, private val files: FileStore) {
         dao.deletePagesOf(docId); dao.deleteDoc(docId)
     }
 
-    suspend fun thumbnail(p: DocPageEntity, maxDim: Int) = withContext(Dispatchers.Default) { ImageOps.renderPage(p, maxDim) }
+    /** The finished page if it was drawn lately: at once, without drawing it. */
+    fun cachedThumbnail(p: DocPageEntity, maxDim: Int, look: Look = Look.of(p.filter)) = ImageOps.cachedPage(p, maxDim, look)
+
+    /**
+     * The finished page, its longer side [maxDim] pixels (see ImageOps.renderPage); null if its picture is gone.
+     * Slow: call it off the main thread (the caller picks where, see AppViewModel.art).
+     */
+    fun thumbnail(p: DocPageEntity, maxDim: Int, look: Look = Look.of(p.filter)) = runCatching { ImageOps.renderPage(p, maxDim, look) }.getOrNull()
+
+    /** The picture as scanned (for the trim screen). Slow, as [thumbnail]. */
+    fun picture(p: DocPageEntity, maxDim: Int) = runCatching { ImageOps.renderPicture(p, maxDim) }.getOrNull()
+
+    suspend fun findEdges(p: DocPageEntity) = withContext(Dispatchers.Default) { runCatching { ImageOps.findEdges(p) }.getOrNull() }
+
+    suspend fun findSkew(p: DocPageEntity) = withContext(Dispatchers.Default) { runCatching { ImageOps.findSkew(p) }.getOrNull() }
 }

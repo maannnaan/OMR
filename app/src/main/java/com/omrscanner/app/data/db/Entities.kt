@@ -1,5 +1,6 @@
 package com.omrscanner.app.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -132,7 +133,12 @@ data class DocPageEntity(
     val kind: String,
     val imagePath: String,
     val backImagePath: String? = null,
-    /** original | enhanced | gray | bw */
+    /** original | enhanced | gray | bw (Look.id) */
     val filter: String = "enhanced",
+    /** Clockwise quarter turns, in degrees: 0, 90, 180 or 270. */
     val rotation: Int = 0,
+    /** Where the page is in its picture, if trimmed: Quad.encode(), as fractions of the picture as stored (before turning). */
+    val crop: String? = null,
+    /** Straightened by this many degrees clockwise: the small angle of the straighten slider. */
+    @ColumnInfo(defaultValue = "0") val skew: Float = 0f,
 )

@@ -10,9 +10,9 @@ import java.sql.Connection
 import java.sql.DriverManager
 
 /**
- * The database upgrade from version 3 (the app up to 1.5.0) to 4, run on SQLite against the layouts Room
- * records in app/schemas: it must keep every exam and scan, and end up exactly as a new install's database,
- * or Room refuses to open it and the app can't start on the teacher's phone.
+ * The database upgrades (version 3, the app up to 1.5.0, to 4; and 4 to 5 for 1.7.0), run on SQLite against
+ * the layouts Room records in app/schemas: each must keep everything saved, and end up exactly as a new
+ * install's database, or Room refuses to open it and the app can't start on the teacher's phone.
  */
 class MigrationTest {
     /** Unit tests run in the app module's folder. */
@@ -64,6 +64,32 @@ class MigrationTest {
             assertEquals(listOf(null, null, null), db.rows("SELECT sentSet, sentRoll, sentScannedAt FROM sheets WHERE id = 2").single())
             assertEquals(listOf(null, null, null), db.rows("SELECT sentSet, sentRoll, sentScannedAt FROM sheets WHERE id = 3").single())
             assertEquals(listOf(null), db.rows("SELECT pyPublishAt FROM exams WHERE id = 1").single())
+        }
+    }
+
+    /** 1.7.0 keeps a page's trim and straightening beside its picture: every document and page stays as it was, untrimmed. */
+    @Test fun fourToFiveKeepsEveryDocumentAndPageAndMatchesANewInstall() {
+        DriverManager.getConnection("jdbc:sqlite::memory:").use { db ->
+            create(db, 4)
+            db.exec("INSERT INTO documents (id, title, createdAt) VALUES (1, 'Physics notes', 1000), (2, 'ID card', 2000)")
+            val page = "INSERT INTO doc_pages (id, docId, position, kind, imagePath, backImagePath, filter, rotation) VALUES"
+            db.exec("$page (1, 1, 0, 'doc', '/a.jpg', NULL, 'enhanced', 0), (2, 1, 1, 'doc', '/b.jpg', NULL, 'bw', 90), (3, 2, 0, 'id', '/f.jpg', '/k.jpg', 'gray', 0)")
+
+            AppDatabase.MIGRATION_4_5_SQL.forEach { db.exec(it) }
+
+            DriverManager.getConnection("jdbc:sqlite::memory:").use { fresh ->
+                create(fresh, 5)
+                assertEquals("upgraded = a new install", layout(fresh), layout(db))
+            }
+            assertEquals(listOf("Physics notes", "ID card"), db.rows("SELECT title FROM documents ORDER BY id").map { it[0] })
+            assertEquals(
+                listOf(
+                    listOf(1L, "/a.jpg", null, "enhanced", 0L, null, 0.0),
+                    listOf(1L, "/b.jpg", null, "bw", 90L, null, 0.0),
+                    listOf(2L, "/f.jpg", "/k.jpg", "gray", 0L, null, 0.0),
+                ),
+                db.rows("SELECT docId, imagePath, backImagePath, filter, rotation, crop, skew FROM doc_pages ORDER BY id"),
+            )
         }
     }
 

@@ -7,9 +7,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraphBuilder
+import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -17,7 +19,9 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.omrscanner.app.ui.docs.DocEditorScreen
 import com.omrscanner.app.ui.docs.DocsScreen
+import com.omrscanner.app.ui.docs.LocalPageArt
 import com.omrscanner.app.ui.docs.PageEditorScreen
+import com.omrscanner.app.ui.docs.TrimScreen
 import com.omrscanner.app.ui.exams.AnalysisScreen
 import com.omrscanner.app.ui.exams.AnswerKeyScreen
 import com.omrscanner.app.ui.exams.BankScreen
@@ -67,6 +71,7 @@ object Routes {
     fun analysis(id: Long) = "exam/$id/analysis"
     fun doc(id: Long) = "doc/$id"
     fun page(doc: Long, page: Long) = "doc/$doc/page/$page"
+    fun trim(doc: Long, page: Long) = "doc/$doc/page/$page/trim"
 }
 
 @Composable
@@ -74,43 +79,52 @@ fun AppRoot() {
     val nav = rememberNavController()
     val vm: AppViewModel = viewModel()
     Box(Modifier.fillMaxSize().background(PageBg)) {
-        NavHost(
-            nav, startDestination = Routes.HOME,
-            enterTransition = { fadeIn(tween(180)) }, exitTransition = { fadeOut(tween(120)) },
-            popEnterTransition = { fadeIn(tween(180)) }, popExitTransition = { fadeOut(tween(120)) },
-        ) {
-            composable(Routes.HOME) { ExamsScreen(vm, nav) }
-            composable("settings?signin={signin}", listOf(navArgument("signin") { type = NavType.BoolType; defaultValue = false })) {
-                SettingsScreen(vm, nav, it.arguments!!.getBoolean("signin"))
-            }
-            composable(Routes.NEW_EXAM) { NewExamScreen(vm, nav) }
-            composable(Routes.MAKE_EXAM) { MakeExamScreen(vm, nav) }
-            composable(Routes.LECTURER_PAPERS) { LecturerPapersScreen(vm, nav) }
-            composable("pythagoras?into={into}", listOf(navArgument("into") { type = NavType.LongType; defaultValue = -1L })) {
-                PythagorasScreen(vm, nav, it.arguments!!.getLong("into").takeIf { id -> id >= 0 })
-            }
-            exam("") { ExamScreen(vm, nav, it) }
-            exam("/key") { AnswerKeyScreen(vm, nav, it) }
-            exam("/key/bank") { BankScreen(vm, nav, it) }
-            exam("/print") { PrintScreen(vm, nav, it) }
-            composable(
-                "exam/{id}/scan?replace={replace}",
-                listOf(navArgument("id") { type = NavType.LongType }, navArgument("replace") { type = NavType.LongType; defaultValue = -1L }),
-            ) { OmrScanScreen(vm, nav, it.arguments!!.getLong("id"), it.arguments!!.getLong("replace").takeIf { r -> r >= 0 }) }
-            exam("/settings") { ExamSettingsScreen(vm, nav, it) }
-            exam("/students") { StudentsScreen(vm, nav, it) }
-            exam("/analysis") { AnalysisScreen(vm, nav, it) }
-            composable(
-                "exam/{id}/review/{sheet}",
-                listOf(navArgument("id") { type = NavType.LongType }, navArgument("sheet") { type = NavType.LongType }),
-            ) { ReviewScreen(vm, nav, it.arguments!!.getLong("id"), it.arguments!!.getLong("sheet")) }
-            composable(Routes.DOCS) { DocsScreen(vm, nav) }
-            composable("doc/{id}", listOf(navArgument("id") { type = NavType.LongType })) { DocEditorScreen(vm, nav, it.arguments!!.getLong("id")) }
-            composable(
-                "doc/{id}/page/{page}",
-                listOf(navArgument("id") { type = NavType.LongType }, navArgument("page") { type = NavType.LongType }),
-            ) { PageEditorScreen(vm, nav, it.arguments!!.getLong("id"), it.arguments!!.getLong("page")) }
+        CompositionLocalProvider(LocalPageArt provides vm.art) { AppNav(vm, nav) }
+    }
+}
+
+@Composable
+private fun AppNav(vm: AppViewModel, nav: NavHostController) {
+    NavHost(
+        nav, startDestination = Routes.HOME,
+        enterTransition = { fadeIn(tween(180)) }, exitTransition = { fadeOut(tween(120)) },
+        popEnterTransition = { fadeIn(tween(180)) }, popExitTransition = { fadeOut(tween(120)) },
+    ) {
+        composable(Routes.HOME) { ExamsScreen(vm, nav) }
+        composable("settings?signin={signin}", listOf(navArgument("signin") { type = NavType.BoolType; defaultValue = false })) {
+            SettingsScreen(vm, nav, it.arguments!!.getBoolean("signin"))
         }
+        composable(Routes.NEW_EXAM) { NewExamScreen(vm, nav) }
+        composable(Routes.MAKE_EXAM) { MakeExamScreen(vm, nav) }
+        composable(Routes.LECTURER_PAPERS) { LecturerPapersScreen(vm, nav) }
+        composable("pythagoras?into={into}", listOf(navArgument("into") { type = NavType.LongType; defaultValue = -1L })) {
+            PythagorasScreen(vm, nav, it.arguments!!.getLong("into").takeIf { id -> id >= 0 })
+        }
+        exam("") { ExamScreen(vm, nav, it) }
+        exam("/key") { AnswerKeyScreen(vm, nav, it) }
+        exam("/key/bank") { BankScreen(vm, nav, it) }
+        exam("/print") { PrintScreen(vm, nav, it) }
+        composable(
+            "exam/{id}/scan?replace={replace}",
+            listOf(navArgument("id") { type = NavType.LongType }, navArgument("replace") { type = NavType.LongType; defaultValue = -1L }),
+        ) { OmrScanScreen(vm, nav, it.arguments!!.getLong("id"), it.arguments!!.getLong("replace").takeIf { r -> r >= 0 }) }
+        exam("/settings") { ExamSettingsScreen(vm, nav, it) }
+        exam("/students") { StudentsScreen(vm, nav, it) }
+        exam("/analysis") { AnalysisScreen(vm, nav, it) }
+        composable(
+            "exam/{id}/review/{sheet}",
+            listOf(navArgument("id") { type = NavType.LongType }, navArgument("sheet") { type = NavType.LongType }),
+        ) { ReviewScreen(vm, nav, it.arguments!!.getLong("id"), it.arguments!!.getLong("sheet")) }
+        composable(Routes.DOCS) { DocsScreen(vm, nav) }
+        composable("doc/{id}", listOf(navArgument("id") { type = NavType.LongType })) { DocEditorScreen(vm, nav, it.arguments!!.getLong("id")) }
+        composable(
+            "doc/{id}/page/{page}",
+            listOf(navArgument("id") { type = NavType.LongType }, navArgument("page") { type = NavType.LongType }),
+        ) { PageEditorScreen(vm, nav, it.arguments!!.getLong("id"), it.arguments!!.getLong("page")) }
+        composable(
+            "doc/{id}/page/{page}/trim",
+            listOf(navArgument("id") { type = NavType.LongType }, navArgument("page") { type = NavType.LongType }),
+        ) { TrimScreen(vm, nav, it.arguments!!.getLong("id"), it.arguments!!.getLong("page")) }
     }
 }
 

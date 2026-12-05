@@ -64,8 +64,16 @@ interface DocDao {
     @Query("DELETE FROM documents WHERE id = :id") suspend fun deleteDoc(id: Long)
 
     @Query("SELECT * FROM doc_pages WHERE docId = :docId ORDER BY position") suspend fun pagesFor(docId: Long): List<DocPageEntity>
-    @Insert suspend fun insertPages(p: List<DocPageEntity>)
+    @Insert suspend fun insertPages(p: List<DocPageEntity>): List<Long>
+    @Query("SELECT * FROM doc_pages WHERE id = :id") suspend fun page(id: Long): DocPageEntity?
     @Update suspend fun updatePages(p: List<DocPageEntity>)
+    // One setting of a page at a time, leaving the rest as they are now (not as some older copy of the page had
+    // them): auto-turn works in the background while the teacher may be changing the same page.
+    @Query("UPDATE doc_pages SET rotation = (rotation + :degrees) % 360 WHERE id = :id") suspend fun turnBy(id: Long, degrees: Int)
+    @Query("UPDATE doc_pages SET filter = :filter WHERE id = :id") suspend fun setFilter(id: Long, filter: String)
+    @Query("UPDATE doc_pages SET filter = :filter WHERE docId = :docId") suspend fun setFilterOf(docId: Long, filter: String)
+    @Query("UPDATE doc_pages SET crop = :crop, skew = :skew WHERE id = :id") suspend fun setTrim(id: Long, crop: String?, skew: Float)
+    @Query("UPDATE doc_pages SET position = :position WHERE id = :id") suspend fun setPosition(id: Long, position: Int)
     @Query("DELETE FROM doc_pages WHERE id = :id") suspend fun deletePage(id: Long)
     @Query("DELETE FROM doc_pages WHERE docId = :docId") suspend fun deletePagesOf(docId: Long)
 }
