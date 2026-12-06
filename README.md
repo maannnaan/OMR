@@ -8,10 +8,10 @@ Kotlin · Jetpack Compose (Material 3) · CameraX · OpenCV 4.10 · Google ML Ki
 
 ## Build and run
 
-**Requirements:** Android Studio Koala (2024.1) or newer, JDK 17 (bundled with Android Studio), and a phone running Android 8.0 (API 26) or newer, with Google Play services. The document scanner needs Play services.
+**Requirements:** Android Studio Meerkat (2024.3.1) or newer, JDK 17 (bundled with Android Studio), and a phone running Android 8.0 (API 26) or newer, with Google Play services. The document scanner needs Play services.
 
 1. Open Android Studio → **File → Open** → choose this `OMRScanner` folder.
-2. Let Gradle sync. The first sync downloads Gradle 8.9 and all libraries, including OpenCV (~30 MB) and ML Kit.
+2. Let Gradle sync. The first sync downloads Gradle 8.11.1 and all libraries, including OpenCV (~30 MB) and ML Kit.
 3. Connect a phone with USB debugging on, then press **Run ▶**.
 
 From the command line:
@@ -246,6 +246,19 @@ The client is `data/lecturer/LecturerApi.kt`. Database version 2 adds `exams.rem
 ## Releases
 
 `.github/workflows/release.yml` builds a signed release APK on a version tag (`git tag v1.1.0 && git push origin v1.1.0`) and attaches it to a GitHub Release as `omr-scanner.apk`, so `https://github.com/maannnaan/OMR/releases/latest/download/omr-scanner.apk` is always the newest. Every release must be signed with the same key, or phones refuse the update. The workflow takes it from four repository secrets: `OMR_KEYSTORE_BASE64`, `OMR_KEYSTORE_PASSWORD`, `OMR_KEY_ALIAS`, `OMR_KEY_PASSWORD`. To build a signed release locally, put a `keystore.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`; ignored by git) beside this README and run `gradlew assembleRelease`. Release builds carry only the phones' native libraries (arm64-v8a, armeabi-v7a).
+
+### Installing, and Google Play Protect
+
+On the phone, open the link above, download `omr-scanner.apk` and open it. Android asks once to allow installing from that app (the browser or Files). Play Protect checks every app installed from outside Google Play, and may say one of these:
+
+- **"Play Protect hasn't seen this app before"** (a new version, before anyone has had it checked): tap **Scan app**. It is checked, then installed.
+- **"This app is unknown to Play Protect… send it to Google for a security check"**: tap **Send this time**. After the check the message stays away.
+- **"Unsafe app blocked"** or an unknown developer: tap **More details → Install anyway**.
+- **"This app was built for an older version of Android"**: shown when an app targets an Android more than two versions older than the phone's. The app targets Android 15 (API 35, `targetSdk` in `app/build.gradle.kts`), so this stays away up to Android 17. Raise it as new Android versions come out.
+
+The app asks only for the camera and the internet, so Play Protect's outright block on sideloaded apps that ask for SMS, notification or accessibility access doesn't apply to it.
+
+Google is moving Android to installing apps only from registered developers (since 30 September 2026 in Brazil, Indonesia, Singapore and Thailand; worldwide from 2027). Registering is done in the [Android Developer Console](https://android.google.com/developerconsole) with the package name `com.omrscanner.app` and the release key's SHA-256 certificate fingerprint, `F6:3C:84:72:26:43:39:46:0D:11:10:12:BD:A5:7B:E9:EC:30:00:88:44:58:F4:E5:1C:40:D8:DA:E9:FD:27:70`.
 
 ---
 

@@ -19,14 +19,16 @@ fun signing(prop: String, env: String): String? = keystoreProps.getProperty(prop
 
 android {
     namespace = "com.omrscanner.app"
-    compileSdk = 34
+    // Android 15. Play Protect warns about a sideloaded app built for an Android more than two versions
+    // older than the phone's ("This app was built for an older version of Android"), so keep this current.
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "com.omrscanner.app"
         minSdk = 26
-        targetSdk = 34
-        versionCode = 8
-        versionName = "1.7.0"
+        targetSdk = 35
+        versionCode = 9
+        versionName = "1.7.1"
         vectorDrawables { useSupportLibrary = true }
     }
 

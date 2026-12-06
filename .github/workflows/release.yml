@@ -58,4 +58,4 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" omr-scanner.apk \
             --title "OMR Scanner $GITHUB_REF_NAME" \
-            --notes "Install: open this page on the phone, download omr-scanner.apk and open it. Android asks once to allow installing from this source."
+            --notes "Install: open this page on the phone, download omr-scanner.apk and open it. Android asks once to allow installing from this source. If Google Play Protect says it hasn't seen this app, tap Scan app (or Send this time): it checks the app, then installs it. If it says the app is unsafe or from an unknown developer, tap More details, then Install anyway."
