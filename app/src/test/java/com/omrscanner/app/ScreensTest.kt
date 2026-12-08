@@ -3,16 +3,35 @@ package com.omrscanner.app
 import android.util.Size
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.android.resources.Density
 import com.omrscanner.app.data.ExamBundle
+import com.omrscanner.app.data.ResultSheet
+import com.omrscanner.app.data.ResultSheetPdf
 import com.omrscanner.app.data.db.AnswerKeyEntity
 import com.omrscanner.app.data.db.ExamEntity
 import com.omrscanner.app.data.db.SheetEntity
@@ -33,9 +52,22 @@ import com.omrscanner.app.ui.exams.MakeExamContent
 import com.omrscanner.app.ui.exams.NewExamContent
 import com.omrscanner.app.ui.exams.PrintContent
 import com.omrscanner.app.ui.exams.PythagorasContent
+import com.omrscanner.app.ui.exams.ResultSheetContent
 import com.omrscanner.app.ui.exams.ReviewContent
+import com.omrscanner.app.ui.scan.Badge
+import com.omrscanner.app.ui.scan.FrameLook
 import com.omrscanner.app.ui.scan.ScanOverlay
+import com.omrscanner.app.ui.scan.ScanPhase
+import com.omrscanner.app.ui.scan.ScanPulse
 import com.omrscanner.app.ui.scan.ScanResultUi
+import com.omrscanner.app.ui.scan.SheetCheckPanel
+import com.omrscanner.app.ui.scan.SheetRead
+import com.omrscanner.app.ui.scan.bracketsOnSheet
+import com.omrscanner.app.ui.scan.drawScanFrame
+import com.omrscanner.app.ui.scan.frameToScreen
+import com.omrscanner.app.ui.scan.guideOnScreen
+import com.omrscanner.app.ui.scan.squareSide
+import com.omrscanner.app.ui.scan.unitsAt
 import com.omrscanner.app.ui.settings.SettingsContent
 import com.omrscanner.app.ui.settings.SettingsState
 import com.omrscanner.app.ui.theme.OmrTheme
@@ -138,15 +170,31 @@ class ScreensTest {
     }
 
     @Test fun scanLooking() = shot("6-scan-looking") {
-        ScanOverlay("Physics · Chapter 3 test", "18 of 28 scanned", "Fit the whole sheet in the frame", Color(0xE6FFFFFF), null, Size(1080, 1920), null, false, none, none) { Camera() }
+        ScanOverlay("Physics · Chapter 3 test", "18 of 28 scanned", "Fit the whole sheet in the frame", ScanPhase.LOOKING, null, Size(1080, 1920), null, false, none, none) { Camera() }
     }
 
-    @Test fun scanRead() = shot("6-scan-read") {
-        val corners = listOf(Offset(170f, 380f), Offset(915f, 360f), Offset(950f, 1440f), Offset(140f, 1465f))
+    /** All four corner squares found: the corners on them, the outline half traced as the sheet is held still. */
+    @Test fun scanFound() = shot("6-scan-found") {
         ScanOverlay(
-            "Physics · Chapter 3 test", "19 of 28 scanned", "Done! Put the next sheet", Color(0xFF4ADE80), corners, Size(1080, 1920),
+            "Physics · Chapter 3 test", "18 of 28 scanned", "Hold still…", ScanPhase.FOUND, found, Size(1080, 1920),
+            null, true, none, none, guide = foundAspect, progress = 0.5f,
+        ) { Camera(found) }
+    }
+
+    @Test fun scanTooSteep() = shot("6-scan-problem") {
+        ScanOverlay(
+            "Physics · Chapter 3 test", "18 of 28 scanned", "Hold the phone flatter", ScanPhase.PROBLEM, found, Size(1080, 1920),
+            null, true, none, none, guide = foundAspect,
+        ) { Camera(found) }
+    }
+
+    /** Read and saved: the check on the sheet, the card below. */
+    @Test fun scanRead() = shot("6-scan-read") {
+        ScanOverlay(
+            "Physics · Chapter 3 test", "19 of 28 scanned", "Done! Put the next sheet", ScanPhase.READ, found, Size(1080, 1920),
             ScanResultUi("Nusrat Jahan", "Roll 004 · Set 104", "26/30", null), true, none, none,
-        ) { Camera() }
+            guide = foundAspect, pulse = ScanPulse(1, ScanPulse.Kind.SAVED),
+        ) { Camera(found) }
     }
 
     @Test fun sheetToCheck() = shot("7-sheet-check") {
@@ -208,38 +256,201 @@ class ScreensTest {
     }
 
     @Test fun scanSavedBeforeTheKey() = shot("6-scan-saved") {
-        val corners = listOf(Offset(170f, 380f), Offset(915f, 360f), Offset(950f, 1440f), Offset(140f, 1465f))
         ScanOverlay(
-            "Chemistry class test", "10 of 28 scanned · no answer key yet", "Done! Put the next sheet", Color(0xFF4ADE80), corners, Size(1080, 1920),
-            ScanResultUi("Nusrat Jahan", "Roll 004 · Set 102", "Saved", null, waiting = true), true, none, none,
-        ) { Camera() }
+            "Chemistry class test", "10 of 28 scanned · no answer key yet", "Done! Put the next sheet", ScanPhase.READ, found, Size(1080, 1920),
+            ScanResultUi("Nusrat Jahan", "Roll 004 · Set 102", "Saved", null, waiting = true), true, none, none, guide = foundAspect,
+        ) { Camera(found) }
     }
 
     @Test fun analysis() = shot("8-analysis") { AnalysisContent(math, none) }
+
+    private val results = Samples.bundle(10, "Physics weekly test", 26, listOf("001", "002", "003"), keyed = true, scanned = 26, pythagoras = "PHY-W12", marksWrong = 0.25, doubles = true)
+    private val bigClass = Samples.bundle(11, "Physics weekly test", 70, listOf("001", "002", "003"), keyed = true, scanned = 66, pythagoras = "PHY-W12", marksWrong = 0.25, doubles = true).let { b ->
+        // a roll read only in part (still on the sheet, last by roll), and a set code not read (off it until checked)
+        b.copy(sheets = b.sheets.mapIndexed { i, s -> when (i) { 3 -> s.copy(rollRead = "0?4", roll = "0?4"); 7 -> s.copy(setRead = "1?3", setCode = "1?3"); else -> s } })
+    }
+
+    @Composable
+    private fun Results(b: ExamBundle, byPosition: Boolean) {
+        val sheet = ResultSheet.of(b, byPosition, ResultSheet.HEADING, "8 Dec 2026")
+        ResultSheetContent(b, sheet, byPosition, { remember(it) { ResultSheetPdf.preview(sheet, 1000, it).asImageBitmap() } }, none, {}, {}, none, none, none, none)
+    }
+
+    /** The result sheet of a class that fits one page, by roll. */
+    @Test fun resultSheet() = shot("8-result-sheet") { Results(results, byPosition = false) }
+
+    /** A big class over three pages, by position: two sheets need a look, and one's set code matches no key. */
+    @Test fun resultSheetLong() = shot("8-result-sheet-long") { Results(bigClass, byPosition = true) }
 
     @Test fun examSettings() = shot("9-exam-settings") { ExamSettingsContent(physics, none, {}, none, none) }
 
     @Test fun settingsSignedOut() = shot("9-settings") {
         SettingsContent(
-            SettingsState(false, "", "https://lecturer-nine.vercel.app", "https://pythagoras.bd", "Dhaka Ideal School", true, 25, 55, "", "1.7.1"), false,
+            SettingsState(false, "", "https://lecturer-nine.vercel.app", "https://pythagoras.bd", "Dhaka Ideal School", true, 25, 55, "", "1.8.0"), false,
             none, { _, _, _ -> }, none, {}, {}, {}, {}, {}, {}, {},
         )
     }
 
     @Test fun settingsSignedIn() = shot("9-settings-signed-in") {
         SettingsContent(
-            SettingsState(true, "Tanvir Ahmed", "https://lecturer-nine.vercel.app", "https://pythagoras.bd", "Dhaka Ideal School", true, 25, 55, "", "1.7.1"), false,
+            SettingsState(true, "Tanvir Ahmed", "https://lecturer-nine.vercel.app", "https://pythagoras.bd", "Dhaka Ideal School", true, 25, 55, "", "1.8.0"), false,
             none, { _, _, _ -> }, none, {}, {}, {}, {}, {}, {}, {},
         )
     }
 
-    /** A stand-in for the camera picture: a dark desk with a sheet on it. */
+    // ── a sheet checked before it's saved ───────────────────
+
+    /** Set 103's answers with questions 3 and 8 wrong and 12 left blank. */
+    private val read103 = physics.key("103")!!.mapIndexed { q, k -> when (q) { 2, 7 -> Mark((k + 1) % 4); 11 -> Mark(Mark.BLANK); else -> Mark(k) } }
+
     @Composable
-    private fun Camera() = Box(Modifier.fillMaxSize().background(Color(0xFF34332F)))
+    private fun Held(read: SheetRead, roll: String, set: String, turn: Int = 0) = (if (turn == 0) found else foundSideways).let { squares ->
+        ScanOverlay(
+            "Physics · Chapter 3 test", "18 of 28 scanned", "Check the sheet's details below", ScanPhase.HELD, squares, Size(1080, 1920),
+            null, true, none, none, guide = foundAspect, turn = turn,
+            check = { SheetCheckPanel(physics, read, roll, set, {}, {}, none, {}, none, none) },
+        ) { Camera(squares) }
+    }
+
+    /** Two bubbles filled in the roll: the two rolls they make are offered first, then the students not scanned yet. */
+    @Test fun scanCheckRoll() = shot("6-scan-check-roll") { Held(SheetRead("02?", "2:13", "103", "", read103), "", "103") }
+
+    /** As the roll is typed: whose it is. */
+    @Test fun scanCheckRollTyped() = shot("6-scan-check-roll-typed") { Held(SheetRead("02?", "2:13", "103", "", read103), "023", "103") }
+
+    /** Another sheet has this roll: replace that scan, or change the roll. */
+    @Test fun scanCheckSameRoll() = shot("6-scan-check-same-roll") {
+        val earlier = physics.sheets[4]
+        val again = physics.marks(earlier).toMutableList().also { it[5] = Mark(Mark.BLANK); it[9] = Mark((it[9].v + 1).mod(4)) }
+        Held(SheetRead(earlier.roll, "", earlier.setCode, "", again), earlier.roll, earlier.setCode)
+    }
+
+    /** The set code couldn't be read: the sets it could be, with the marks each would give. */
+    @Test fun scanCheckSet() = shot("6-scan-check-set") { Held(SheetRead("021", "", "1?3", "", read103), "021", "") }
+
+    @Test fun scanAlreadyScanned() = shot("6-scan-already") {
+        ScanOverlay(
+            "Physics · Chapter 3 test", "18 of 28 scanned", "Done! Put the next sheet", ScanPhase.READ, found, Size(1080, 1920),
+            ScanResultUi("Nusrat Jahan", "Roll 004 · Set 104", "26/30", "Scanned already · not saved again", action = "Save anyway"), true, none, none,
+            guide = foundAspect, pulse = ScanPulse(1, ScanPulse.Kind.AGAIN),
+        ) { Camera(found) }
+    }
+
+    /** The phone held sideways: the words and buttons turn to read upright, the shutter down the side. */
+    @Test fun scanSideways() = shot("6-scan-sideways") {
+        ScanOverlay(
+            "Physics · Chapter 3 test", "19 of 28 scanned", "Done! Put the next sheet", ScanPhase.READ, foundSideways, Size(1080, 1920),
+            ScanResultUi("Nusrat Jahan", "Roll 004 · Set 104", "26/30", null), true, none, none, guide = foundAspect, turn = 270,
+            pulse = ScanPulse(1, ScanPulse.Kind.SAVED),
+        ) { Camera(foundSideways) }
+    }
+
+    @Test fun scanSidewaysLooking() = shot("6-scan-sideways-looking") {
+        ScanOverlay("Physics · Chapter 3 test", "18 of 28 scanned", "Fit the whole sheet in the frame", ScanPhase.LOOKING, null, Size(1080, 1920), null, false, none, none, turn = 90) { Camera() }
+    }
+
+    @Test fun scanSidewaysCheck() = shot("6-scan-sideways-check") { Held(SheetRead("021", "", "1?3", "", read103), "021", "", turn = 270) }
+
+    // ── the frame over the camera ───────────────────────────
+
+    /**
+     * The frame at six moments, as the scan screen draws them: looking, landing on a sheet's corner squares, held
+     * still (the outline tracing itself), read (the check drawing itself), too steep (mid-shake), and held for a check.
+     * A screen test shows only a first frame; these are the moments in between.
+     */
+    @Test fun scanFrameMoments() = shot("6-scan-frame-moments") {
+        Column(Modifier.fillMaxSize().background(Color(0xFF1B1B19))) {
+            for (row in 0 until 3) Row(Modifier.weight(1f).fillMaxWidth()) {
+                for (col in 0 until 2) Moment(row * 2 + col, Modifier.weight(1f).fillMaxHeight())
+            }
+        }
+    }
+
+    private val moments = listOf("Looking", "Found: corners lock on", "Hold still: 60%", "Read: saved", "Too steep: a shake", "Held: check below")
+
+    /** Moment [n] of [scanFrameMoments], drawn for a screen twice the panel's size and shrunk to fit. */
+    @Composable
+    private fun Moment(n: Int, modifier: Modifier) = Box(modifier.padding(3.dp)) {
+        Canvas(Modifier.fillMaxSize()) {
+            drawRect(Color(0xFF34332F))
+            scale(0.5f, Offset.Zero) {
+                val w = size.width * 2; val h = size.height * 2; val d = density
+                val squares = frameToScreen(found, 1080, 1920, w, h)
+                val on = bracketsOnSheet(squares, foundAspect, 18 * d, 56 * d)
+                if (n > 0) paper(squares, foundAspect)
+                val sheet = FrameLook(on.map { it.at }, on.map { it.arm }, ScanPhase.FOUND.from, ScanPhase.FOUND.to, outline = 1f, fill = 0.10f)
+                drawScanFrame(
+                    when (n) {
+                        0 -> FrameLook(guideOnScreen(Rect(0f, 0f, w, h), 0, foundAspect, d), List(4) { 36 * d }, ScanPhase.LOOKING.from, ScanPhase.LOOKING.to, sweep = 0.35f)
+                        1 -> sheet.copy(rings = 0.4f, squares = squares, square = squareSide(squares, foundAspect))
+                        2 -> sheet.copy(trace = 0.6f)
+                        3 -> sheet.copy(from = ScanPhase.READ.from, to = ScanPhase.READ.to, trace = 1f, fill = 0.22f, stroke = 6.5f, badge = Badge(ScanPulse.Kind.SAVED, 1.07f, 0.8f, 1f))
+                        4 -> sheet.copy(from = ScanPhase.PROBLEM.from, to = ScanPhase.PROBLEM.to, shift = Offset(5 * d, 0f))
+                        else -> sheet.copy(from = ScanPhase.HELD.from, to = ScanPhase.HELD.to)
+                    },
+                )
+            }
+        }
+        Text(
+            moments[n], color = Color.White, fontSize = 13.sp,
+            modifier = Modifier.padding(8.dp).clip(RoundedCornerShape(999.dp)).background(Color(0xB3000000)).padding(horizontal = 10.dp, vertical = 4.dp),
+        )
+    }
+
+    /** A sheet's corner squares as the camera finds them in a 1080 × 1920 frame: a little nearer at the bottom. */
+    private val found = listOf(Offset(215f, 430f), Offset(880f, 410f), Offset(905f, 1370f), Offset(190f, 1395f))
+
+    /** The same sheet with the phone held sideways, its top to the teacher's right: turned a quarter in the frame. */
+    private val foundSideways = listOf(Offset(170f, 1235f), Offset(160f, 690f), Offset(920f, 700f), Offset(910f, 1225f))
+
+    /** The height over width of the frame its corner squares make. */
+    private val foundAspect = ((found[3] - found[0]).getDistance() + (found[2] - found[1]).getDistance()) /
+        ((found[1] - found[0]).getDistance() + (found[2] - found[3]).getDistance())
+
+    /** A stand-in for the camera picture: a dark desk, with a sheet on it whose corner squares are [squares] (in a 1080 × 1920 frame). */
+    @Composable
+    private fun Camera(squares: List<Offset>? = null) = Canvas(Modifier.fillMaxSize()) {
+        drawRect(Color(0xFF34332F))
+        if (squares != null) paper(frameToScreen(squares, 1080, 1920, size.width, size.height), foundAspect)
+    }
+
+    /** A sheet on the desk, its corner squares' centres at [squares] (TL, TR, BR, BL on the screen): its grids, and answers marked. */
+    private fun DrawScope.paper(squares: List<Offset>, aspect: Float) {
+        val h = 900 * aspect + 100
+        // the paper's corners: 50 units out from the corner squares' centres
+        val p = squares.indices.map { i -> unitsAt(squares, aspect, i).let { (a, b) -> squares[i] - a * 50f - b * 50f } }
+        fun at(x: Float, y: Float): Offset {
+            val top = p[0] + (p[1] - p[0]) * (x / 1000); val bottom = p[3] + (p[2] - p[3]) * (x / 1000)
+            return top + (bottom - top) * (y / h)
+        }
+        fun box(l: Float, t: Float, r: Float, b: Float) = Path().apply {
+            listOf(at(l, t), at(r, t), at(r, b), at(l, b)).forEachIndexed { i, o -> if (i == 0) moveTo(o.x, o.y) else lineTo(o.x, o.y) }
+            close()
+        }
+        val unit = (p[1] - p[0]).getDistance() / 1000
+        val ink = Color(0xFF151515); val grey = Color(0xFF8A8A86)
+        val ring = Stroke(1.4f * unit + 0.6f)
+        drawPath(box(-8f, -4f, 1008f, h + 12f), Color.Black, alpha = 0.35f)
+        drawPath(box(0f, 0f, 1000f, h), Color(0xFFF4F2EC))
+        listOf(50f to 50f, 950f to 50f, 950f to h - 50f, 50f to h - 50f).forEach { (x, y) -> drawPath(box(x - 20, y - 20, x + 20, y + 20), ink) }
+        drawPath(box(86f, 30f, 102f, 46f), ink)
+        drawPath(box(150f, 196f, 850f, 198f), grey)
+        // the roll and set-code grids
+        for (col in 0 until 6) for (digit in 0 until 10) {
+            val c = at(87f + col * 34f + if (col >= 3) 26f else 0f, 380f + digit * 34f)
+            if (digit == (col * 7 + 2) % 10) drawCircle(ink, 11 * unit, c) else drawCircle(grey, 11 * unit, c, style = ring)
+        }
+        // three columns of answers, one bubble filled in each row
+        val step = minOf(40f, (h - 480f) / 10)
+        for (col in 0 until 3) for (row in 0 until 10) for (opt in 0 until 4) {
+            val c = at(400f + col * 190f + opt * 34f, 346f + row * step)
+            if (opt == (row * 3 + col) % 4) drawCircle(ink, 11 * unit, c) else drawCircle(grey, 11 * unit, c, style = ring)
+        }
+    }
 }
 
 /** Sample exams, with marks made up the same way every run. */
-private object Samples {
+internal object Samples {
     private val names = listOf(
         "Rahim Uddin", "Fatema Akter", "Tanvir Hasan", "Nusrat Jahan", "Sakib Hossain", "Maliha Rahman", "Arif Chowdhury",
         "Sumaiya Islam", "Imran Kabir", "Tasnim Ahmed", "Rafiq Mia", "Jannatul Ferdous", "Mahmud Hasan", "Sadia Afrin", "Nayeem Khan",
@@ -247,13 +458,16 @@ private object Samples {
         "Rubaiya Karim", "Fahim Shahriar", "Anika Tabassum", "Zubair Hossain", "Puja Saha",
     )
 
+    /** The [i]th student's name: the list above, then its first names and surnames mixed, for a big class. */
+    private fun name(i: Int) = names.getOrNull(i) ?: (names[i % names.size].substringBefore(' ') + " " + names[(i * 5 + i / names.size) % names.size].substringAfter(' '))
+
     private var seed = 11L
     private fun rnd(n: Int): Int { seed = (seed * 1103515245 + 12345) and 0x7fffffff; return (seed % n).toInt() }
 
     fun bundle(
         id: Long, title: String, students: Int, sets: List<String>, keyed: Boolean, scanned: Int,
         remote: String? = null, problems: Boolean = false, uploaded: Int = 0, bangla: Boolean = false,
-        pythagoras: String? = null, marksWrong: Double? = null,
+        pythagoras: String? = null, marksWrong: Double? = null, doubles: Boolean = false,
     ): ExamBundle {
         seed = 11L + id * 7919 // each exam's marks come out the same whichever test runs first
         val setCode = sets.size > 1
@@ -264,7 +478,7 @@ private object Samples {
             pyServer = pythagoras?.let { "https://pythagoras.bd" }, pyExamCode = pythagoras, pyToken = pythagoras?.let { "9f3a71c2b8e4" },
             marksRight = pythagoras?.let { 1.0 }, marksWrong = marksWrong,
         )
-        val roster = names.take(students).mapIndexed { i, n -> StudentEntity(id = id * 1000 + i, examId = id, roll = (i + 1).toString().padStart(3, '0'), name = n) }
+        val roster = List(students) { i -> StudentEntity(id = id * 1000 + i, examId = id, roll = (i + 1).toString().padStart(3, '0'), name = name(i)) }
         val keys = sets.associateWith { if (keyed) IntArray(30) { rnd(4) } else KeyCodec.blank(30) }
         val keyRows = keys.map { (set, k) -> AnswerKeyEntity(id, if (setCode) set else NO_SET, KeyCodec.encode(k)) }
         val sheets = (0 until scanned).map { i ->
@@ -274,7 +488,8 @@ private object Samples {
                 when (rnd(12)) {
                     0 -> Mark(Mark.BLANK)
                     1, 2 -> Mark((a + 1 + rnd(3)) % 4)
-                    else -> Mark(a)
+                    // two answers now and then, decided from the same draw so the other samples' marks stay as they were
+                    else -> if (doubles && (seed ushr 20) % 14 == 0L) Mark(Mark.DOUBLE, listOf(a, (a + 1) % 4)) else Mark(a)
                 }
             }
             SheetEntity(

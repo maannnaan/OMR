@@ -6,6 +6,8 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.util.Size
+import android.view.OrientationEventListener
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
@@ -17,23 +19,34 @@ import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
-import androidx.compose.foundation.Canvas
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -46,6 +59,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -56,10 +71,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
@@ -67,14 +80,18 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.NavController
+import com.omrscanner.app.data.ExamBundle
+import com.omrscanner.app.data.db.SheetEntity
 import com.omrscanner.app.omr.Grading
 import com.omrscanner.app.omr.Layout
+import com.omrscanner.app.omr.Mark
 import com.omrscanner.app.omr.OmrDetector
 import com.omrscanner.app.omr.OmrReader
 import com.omrscanner.app.omr.SheetCode
@@ -85,21 +102,20 @@ import com.omrscanner.app.ui.components.PrimaryButton
 import com.omrscanner.app.ui.components.plural
 import com.omrscanner.app.ui.exams.rememberBundle
 import com.omrscanner.app.ui.exams.scannedText
+import com.omrscanner.app.ui.theme.Brand
 import com.omrscanner.app.ui.theme.Ink
 import com.omrscanner.app.ui.theme.Muted
 import com.omrscanner.app.ui.theme.Warn
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.concurrent.Executors
-
-private val Searching = Color(0xE6FFFFFF)
-private val Aligning = Color(0xFFF2B84B)
-private val Locked = Color(0xFF4ADE80)
-private val TooSteep = Color(0xFFF08A3C)
+import kotlin.math.abs
 
 /**
  * Runs on the camera's analysis thread: find the sheet → wait until it's steady → read it. After a read
  * it waits for the sheet to leave the frame before reading again, so a stack can be flipped through.
  * A sheet the reader refuses isn't saved: the reason shows until it reads, or the sheet leaves the frame.
+ * While [paused] (a sheet read is waiting for the teacher) it keeps finding sheets but reads none.
  */
 private class ScanEngine {
     private val main = Handler(Looper.getMainLooper())
@@ -110,6 +126,9 @@ private class ScanEngine {
     @Volatile var maxTilt = 25
     @Volatile var eraseRatio = 0.55
     @Volatile var captureRequested = false
+    @Volatile var paused = false
+    /** A sheet is being saved: none is read till it is in. */
+    @Volatile var busy = false
     var onRead: (OmrReader.Result) -> Unit = {}
     /** A sheet refused as printed for another layout, with the layout its code says (called on the main thread). */
     var onOtherLayout: (SheetCode.Read) -> Unit = {}
@@ -117,7 +136,9 @@ private class ScanEngine {
     // what the screen shows; written on the main thread only
     var corners by mutableStateOf<List<Offset>?>(null)
     var frame by mutableStateOf(Size(1, 1))
-    var color by mutableStateOf(Searching)
+    var phase by mutableStateOf(ScanPhase.LOOKING)
+    /** How near the sheet in view is to being read, 0 to 1: the steady frames auto-capture waits for, so far. */
+    var progress by mutableFloatStateOf(0f)
     var status by mutableStateOf(LOOKING)
 
     private var last: OmrDetector.Detection? = null
@@ -137,7 +158,8 @@ private class ScanEngine {
             else { missing = 0; steady = if (OmrDetector.isSteady(det, last)) steady + 1 else 0 }
             last = det
 
-            val wantRead = det != null && !steep && !waitForRemoval && ((auto && steady >= 6) || captureRequested)
+            if (paused) captureRequested = false
+            val wantRead = det != null && !steep && !waitForRemoval && !paused && !busy && ((auto && steady >= STEADY) || captureRequested)
             var result: OmrReader.Result? = null
             var printedFor: SheetCode.Read? = null
             if (wantRead) {
@@ -156,15 +178,18 @@ private class ScanEngine {
 
             val pts = det?.corners?.map { Offset(it.x.toFloat(), it.y.toFloat()) }
             val why = refused
+            val stillFor = steady
             main.post {
                 frame = Size(fw, fh); corners = pts
+                progress = 0f
                 when {
-                    result != null || (waitForRemoval && det != null) -> { color = Locked; status = NEXT }
-                    det == null -> { color = Searching; status = if (waitForRemoval) NEXT else why ?: LOOKING }
-                    why != null -> { color = TooSteep; status = why }
-                    steep -> { color = TooSteep; status = FLATTER }
-                    auto -> { color = Aligning; status = "Hold still…" }
-                    else -> { color = Locked; status = "Tap the round button" }
+                    paused && result == null -> { phase = ScanPhase.HELD; status = CHECK }
+                    result != null || (waitForRemoval && det != null) -> { phase = ScanPhase.READ; progress = 1f; status = NEXT }
+                    det == null -> { phase = ScanPhase.LOOKING; status = if (waitForRemoval) NEXT else why ?: LOOKING }
+                    why != null -> { phase = ScanPhase.PROBLEM; status = why }
+                    steep -> { phase = ScanPhase.PROBLEM; status = FLATTER }
+                    auto -> { phase = ScanPhase.FOUND; progress = (stillFor / STEADY.toFloat()).coerceIn(0f, 1f); status = "Hold still…" }
+                    else -> { phase = ScanPhase.FOUND; status = "Tap the round button" }
                 }
                 if (result != null) onRead(result)
                 printedFor?.let(onOtherLayout)
@@ -177,25 +202,61 @@ private class ScanEngine {
     }
 
     companion object {
+        /** Steady frames in a row before a sheet is read by itself. */
+        const val STEADY = 6
         const val LOOKING = "Fit the whole sheet in the frame"
         const val NEXT = "Done! Put the next sheet"
         const val FLATTER = "Hold the phone flatter"
+        const val CHECK = "Check the sheet's details below"
     }
 }
 
 /**
  * What the scan screen says about the sheet it just read: its marks at once when the answer key is in, or
- * [waiting], saved to be marked when the key comes.
+ * [waiting], saved to be marked when the key comes. [flag]: something to look at; [note]: what was done with it;
+ * [action]: a button on the card.
  */
-data class ScanResultUi(val name: String, val detail: String, val score: String, val flag: String?, val waiting: Boolean = false)
+data class ScanResultUi(val name: String, val detail: String, val score: String, val flag: String?, val waiting: Boolean = false, val note: String? = null, val action: String? = null)
+
+/** The card for sheet [s], read with [marks], as exam [b] stands. */
+private fun resultCard(b: ExamBundle, s: SheetEntity, marks: List<Mark>): ScanResultUi {
+    val student = b.student(s.roll)
+    val twoAnswers = Grading.doubles(marks)
+    // marked as it's scanned when the answer key is in; otherwise kept, to be marked when it comes
+    val waiting = b.waiting(s)
+    return ScanResultUi(
+        name = student?.name?.ifBlank { "Roll ${student.roll}" } ?: "Unknown student",
+        detail = listOfNotNull("Roll ${s.roll}".takeIf { b.exam.rollDigits > 0 }, "Set ${s.setCode}".takeIf { b.exam.setCode }).joinToString(" · "),
+        score = if (waiting) "Saved" else b.scoreText(b.points(marks, b.key(s.setCode))),
+        waiting = waiting,
+        flag = when {
+            b.exam.rollDigits > 0 && student == null -> "Check the roll later"
+            b.exam.setCode && !b.noKey && b.key(s.setCode) == null -> "Check the set later"
+            b.sheetWithRoll(s.roll, except = s.id) != null -> "Another sheet has this roll"
+            b.exam.doubleRule == "review" && twoAnswers > 0 -> "${plural(twoAnswers, "question")} with two answers"
+            else -> null
+        },
+    )
+}
 
 /**
  * The camera for an exam's sheets. With [replace], it reads that one sheet again: the new reading takes the
  * old one's place, and the screen closes.
+ *
+ * Otherwise each sheet read is checked before it's saved. One scanned already (the same roll, set and answers)
+ * isn't saved again. One whose roll or set is wrong, or whose roll another sheet has, is held while the teacher
+ * still has it in hand: the panel shows what's wrong as they put it right, and offers to replace the earlier
+ * scan of the same student.
  */
 @Composable
 fun OmrScanScreen(vm: AppViewModel, nav: NavController, examId: Long, replace: Long? = null) {
-    val b = rememberBundle(vm, examId) ?: return
+    val stored = rememberBundle(vm, examId) ?: return
+    // sheets saved here: the exam's list has them a moment later, and the same sheet shown again in that moment is still known
+    var recent by remember { mutableStateOf<List<SheetEntity>>(emptyList()) }
+    val b = remember(stored, recent) {
+        val extra = recent.filter { r -> stored.sheets.none { it.id == r.id } }
+        if (extra.isEmpty()) stored else stored.copy(sheets = stored.sheets + extra)
+    }
     val old = replace?.let { id -> b.sheets.firstOrNull { it.id == id } }
     var replaced by remember { mutableStateOf(false) }
     val ctx = LocalContext.current
@@ -219,35 +280,75 @@ fun OmrScanScreen(vm: AppViewModel, nav: NavController, examId: Long, replace: L
         val bb = bundle
         if (old == null && bb.fromPythagoras && bb.noKey && bb.sheets.isEmpty()) vm.takeSheetLayout(bb.exam, read)
     }
+    // a sheet read but not saved yet, with its roll and set as the teacher is putting them right
+    var held by remember { mutableStateOf<OmrReader.Result?>(null) }
+    var heldRoll by remember { mutableStateOf("") }
+    var heldSet by remember { mutableStateOf("") }
+    // a sheet not saved as one scanned already, kept in case the teacher says it's another
+    var skipped by remember { mutableStateOf<OmrReader.Result?>(null) }
+    // sheets being saved: nothing more is read until they're in, so the same sheet shown again meanwhile is known
+    var saving by remember { mutableIntStateOf(0) }
+    engine.paused = held != null
+    engine.busy = saving > 0
+    // a sheet just saved, or one scanned already: the frame over the camera marks it once
+    var pulse by remember { mutableStateOf<ScanPulse?>(null) }
+    fun mark(kind: ScanPulse.Kind) { pulse = ScanPulse((pulse?.id ?: 0) + 1, kind) }
+
+    fun save(r: OmrReader.Result, roll: String, set: String, replacing: SheetEntity? = null) {
+        held = null; engine.paused = false
+        saving++; engine.busy = true
+        vm.saveScan(examId, r, roll, set, replacing) { s ->
+            if (s != null) {
+                recent = recent.filter { it.id != s.id } + s
+                last = resultCard(bundle, s, r.marks).let { if (replacing != null) it.copy(note = "Replaced the earlier scan") else it }
+                mark(ScanPulse.Kind.SAVED)
+            }
+            saving--; engine.busy = saving > 0
+        }
+    }
+    // the held sheet saved as it stands, its roll and set as far as they're right: the exam lists it to check
+    fun keepHeld() {
+        val r = held ?: return
+        val bb = bundle
+        save(r, heldRoll.takeIf { bb.rollOk(it) } ?: r.roll, heldSet.takeIf { bb.setOk(it) } ?: r.set)
+    }
+    BackHandler(enabled = held != null) { keepHeld() }
+    // saved at once when its roll and set are right and the roll is no other sheet's; otherwise held for the teacher
+    fun take(r: OmrReader.Result) {
+        val bb = bundle
+        if (bb.rollOk(r.roll) && bb.setOk(r.set) && bb.sheetWithRoll(r.roll) == null) save(r, r.roll, r.set)
+        else {
+            heldRoll = if (r.roll.all(Char::isDigit)) r.roll else ""
+            heldSet = if (bb.setOk(r.set)) r.set else ""
+            held = r; engine.paused = true; last = null
+        }
+    }
+
     engine.onRead = { r ->
-        scope.launch {
-            if (replace != null && (old == null || replaced)) return@launch   // one read replaces the sheet, then the screen closes
-            val saved = if (old != null) vm.rescan(old, r).also { replaced = true } else vm.saveScan(examId, r)
+        if (replace != null) scope.launch {
+            if (old == null || replaced) return@launch   // one read replaces the sheet, then the screen closes
+            replaced = true
+            val saved = vm.rescan(old, r)
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            mark(ScanPulse.Kind.SAVED)
+            val bb = bundle
+            val score = bb.scoreText(bb.points(r.marks, bb.key(saved.setCode)))
+            vm.toast(if (bb.waiting(saved)) "Scanned again: marked once the answer key is in" else "Scanned again: $score")
+            // the check drawn on the sheet, then back: unless the teacher has gone back already
+            val here = nav.currentBackStackEntry
+            delay(700)
+            if (nav.currentBackStackEntry == here) nav.popBackStack()
+        } else if (held == null) {
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             val bb = bundle
-            val student = bb.student(saved.roll)
-            val twoAnswers = Grading.doubles(r.marks)
-            // marked as it's scanned when the answer key is in; otherwise kept, to be marked when it comes
-            val waiting = bb.waiting(saved)
-            val score = bb.scoreText(bb.points(r.marks, bb.key(saved.setCode)))
-            if (old != null) {
-                vm.toast(if (waiting) "Scanned again: marked once the answer key is in" else "Scanned again: $score")
-                nav.popBackStack()
-                return@launch
-            }
-            last = ScanResultUi(
-                name = student?.name?.ifBlank { "Roll ${student.roll}" } ?: "Unknown student",
-                detail = "Roll ${saved.roll}" + if (bb.exam.setCode) " · Set ${saved.setCode}" else "",
-                score = if (waiting) "Saved" else score,
-                waiting = waiting,
-                flag = when {
-                    bb.exam.rollDigits > 0 && student == null -> "Check the roll later"
-                    bb.exam.setCode && !bb.noKey && bb.key(saved.setCode) == null -> "Check the set later"
-                    bb.sheets.any { it.id != saved.id && it.roll == saved.roll } -> "Another sheet has this roll"
-                    bb.exam.doubleRule == "review" && twoAnswers > 0 -> "${plural(twoAnswers, "question")} with two answers"
-                    else -> null
-                },
-            )
+            // the same roll, set and answers: shown again, not saved again. Two students' sheets can only look
+            // like this without a roll to tell them apart (both full marks, say), so the card offers to save it
+            val again = bb.alreadyScanned(r.roll, r.set, r.marks)
+            skipped = again?.let { r }
+            if (again != null) {
+                last = resultCard(bb, again, bb.marks(again)).copy(flag = "Scanned already · not saved again", action = "Save anyway")
+                mark(ScanPulse.Kind.AGAIN)
+            } else take(r)
         }
     }
 
@@ -261,6 +362,8 @@ fun OmrScanScreen(vm: AppViewModel, nav: NavController, examId: Long, replace: L
         return
     }
 
+    // the words and buttons turn to read upright however the phone is held
+    val turn = rememberOverlayTurn()
     val previewView = remember { PreviewView(ctx).apply { scaleType = PreviewView.ScaleType.FILL_CENTER } }
     DisposableEffect(owner) {
         val future = ProcessCameraProvider.getInstance(ctx)
@@ -291,103 +394,190 @@ fun OmrScanScreen(vm: AppViewModel, nav: NavController, examId: Long, replace: L
             b.fromPythagoras -> " · ${b.uploadedCount} on Pythagoras"
             else -> ""
         },
-        status = engine.status, color = engine.color, corners = engine.corners, frame = engine.frame,
-        result = last, sheetFound = engine.corners != null,
-        onClose = { nav.popBackStack() },
+        status = engine.status, phase = engine.phase, corners = engine.corners, frame = engine.frame,
+        result = last, sheetFound = engine.corners != null, progress = engine.progress, pulse = pulse,
+        onClose = { keepHeld(); nav.popBackStack() },
         onShutter = { engine.captureRequested = true },
         guide = SheetLayout(b.layout).frameAspect,
+        turn = turn,
+        onResultAction = { skipped?.let { r -> skipped = null; last = null; take(r) } },
+        check = held?.let { r ->
+            {
+                SheetCheckPanel(
+                    b, SheetRead.of(r), heldRoll, heldSet, onRoll = { heldRoll = it }, onSet = { heldSet = it },
+                    onSave = { save(r, heldRoll, heldSet) },
+                    onReplace = { earlier -> save(r, heldRoll, heldSet, replacing = earlier) },
+                    onLater = { keepHeld() },
+                    onDiscard = { held = null; engine.paused = false },
+                )
+            }
+        },
     ) { AndroidView({ previewView }, Modifier.fillMaxSize()) }
 }
 
 /**
- * Everything drawn over the camera: the guide or the sheet's outline, what's happening, the last result, and the buttons.
- * [guide] is the height over width of the frame the sheet's corner squares make, so the guide has the sheet's shape.
+ * Everything drawn over the camera: the frame (see [ScanFrame]), what's happening, the last result, and the buttons.
+ * [phase]: what the scanner is doing; [corners]: the sheet's corner squares in the camera [frame], when found;
+ * [guide]: the height over width of the frame those squares make, so the guide has the sheet's shape;
+ * [progress]: how near the sheet in view is to being read; [pulse]: a sheet just read, marked once.
+ * [check]: a sheet held for the teacher, drawn in place of the result and the buttons.
+ * [turn]: how far (0, 90, 180 or 270 degrees clockwise) to turn it all to read upright as the phone is held. The
+ * camera's picture and the frame on the sheet don't turn, as in a camera app; held sideways, the buttons go
+ * down the side. [onResultAction]: the result card's button.
  */
 @Composable
 fun ScanOverlay(
-    title: String, count: String, status: String, color: Color, corners: List<Offset>?, frame: Size,
+    title: String, count: String, status: String, phase: ScanPhase, corners: List<Offset>?, frame: Size,
     result: ScanResultUi?, sheetFound: Boolean, onClose: () -> Unit, onShutter: () -> Unit,
     guide: Float = SheetLayout(Layout(30, 4, "ABC", "English", 3, true, true, "", "")).frameAspect,
+    check: (@Composable () -> Unit)? = null,
+    turn: Int = 0,
+    onResultAction: () -> Unit = {},
+    progress: Float = 0f,
+    pulse: ScanPulse? = null,
     camera: @Composable () -> Unit,
 ) {
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         camera()
 
-        Canvas(Modifier.fillMaxSize()) {
-            if (corners == null) {
-                // where to hold the sheet: the four corner squares of this exam's sheet
-                var gw = size.width * 0.8f
-                var gh = gw * guide
-                if (gh > size.height * 0.6f) { gh = size.height * 0.6f; gw = gh / guide }
-                val l = (size.width - gw) / 2; val t = (size.height - gh) / 2 - 20.dp.toPx(); val r = l + gw; val btm = t + gh
-                val len = 36.dp.toPx(); val w = 5.dp.toPx(); val c = Color.White.copy(alpha = 0.9f)
-                listOf(
-                    Triple(Offset(l, t), Offset(l + len, t), Offset(l, t + len)),
-                    Triple(Offset(r, t), Offset(r - len, t), Offset(r, t + len)),
-                    Triple(Offset(r, btm), Offset(r - len, btm), Offset(r, btm - len)),
-                    Triple(Offset(l, btm), Offset(l + len, btm), Offset(l, btm - len)),
-                ).forEach { (corner, a, z) ->
-                    drawLine(c, corner, a, w, StrokeCap.Round)
-                    drawLine(c, corner, z, w, StrokeCap.Round)
-                }
-            } else {
-                // the sheet as found, mapped from the camera frame to the preview (which fills the screen)
-                val fw = frame.width.toFloat(); val fh = frame.height.toFloat()
-                val s = maxOf(size.width / fw, size.height / fh)
-                val dx = (size.width - fw * s) / 2; val dy = (size.height - fh * s) / 2
-                val v = corners.map { Offset(it.x * s + dx, it.y * s + dy) }
-                val path = Path().apply { moveTo(v[0].x, v[0].y); v.drop(1).forEach { lineTo(it.x, it.y) }; close() }
-                drawPath(path, color.copy(alpha = 0.18f))
-                drawPath(path, color, style = Stroke(width = 4.dp.toPx()))
-            }
-        }
+        // at the guide while looking, on the sheet's corner squares once they're found
+        ScanFrame(phase, corners, frame.width, frame.height, guide, progress, pulse, turn)
+        val dot by animateColorAsState(phase.dot, tween(250), label = "dot")
 
-        Column(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(48.dp).clip(CircleShape).background(Color(0x66000000)).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Outlined.Close, contentDescription = "Close", tint = Color.White)
-                }
-                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                    Text(title, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(count, color = Color(0xCCFFFFFF), fontSize = 14.sp)
-                }
-            }
-            Row(
-                Modifier.padding(top = 12.dp).clip(RoundedCornerShape(999.dp)).background(Color(0xB3000000)).padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.size(10.dp).clip(CircleShape).background(color))
-                Text(status, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 10.dp))
-            }
-        }
-
-        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            if (result != null) {
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(result.name, color = Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(result.detail, color = Muted, fontSize = 14.sp)
-                        if (result.flag != null) Text(result.flag, color = Warn, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 2.dp))
-                        if (result.waiting) Text("Marked once the answer key is in", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp))
+        // clear of the system bars, and of the keyboard while the panel's roll is typed
+        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.ime))) {
+            BoxWithConstraints(Modifier.fillMaxSize().turned(turn)) {
+                // held sideways, the title and the status above the guide, the shutter down the side (see guideOnScreen)
+                val wide = maxWidth > maxHeight
+                if (!wide) {
+                    Column(Modifier.fillMaxSize()) {
+                        TopBar(title, count, status, dot, onClose)
+                        Box(Modifier.weight(1f).fillMaxWidth().padding(16.dp), contentAlignment = Alignment.BottomCenter) {
+                            if (check != null) check()
+                            else Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                if (result != null) { ResultCard(result, Modifier.fillMaxWidth(), onResultAction); Spacer(Modifier.height(20.dp)) }
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Spacer(Modifier.weight(1f))
+                                    Shutter(sheetFound, onShutter)
+                                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { DoneButton(onClose) }
+                                }
+                            }
+                        }
                     }
-                    Text(result.score, color = Ink, fontSize = if (result.waiting) 20.sp else 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 12.dp))
-                }
-                Spacer(Modifier.height(20.dp))
-            }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Spacer(Modifier.weight(1f))
-                Box(
-                    Modifier.size(80.dp).clip(CircleShape).clickable(onClick = onShutter).semantics { contentDescription = "Scan now" }
-                        .border(4.dp, Color.White, CircleShape).padding(8.dp).clip(CircleShape)
-                        .background(if (sheetFound) Color.White else Color(0x59FFFFFF)),
-                )
-                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                    Box(
-                        Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(999.dp)).background(Color(0x66000000)).clickable(onClick = onClose).padding(horizontal = 22.dp),
-                        contentAlignment = Alignment.Center,
-                    ) { Text("Done", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp) }
+                } else {
+                    Row(Modifier.fillMaxSize()) {
+                        Column(Modifier.weight(1f).fillMaxHeight()) {
+                            TopBar(title, count, status, dot, onClose)
+                            Box(Modifier.weight(1f).fillMaxWidth().padding(16.dp), contentAlignment = Alignment.BottomStart) {
+                                if (check == null && result != null) ResultCard(result, Modifier.widthIn(max = 440.dp).fillMaxWidth(), onResultAction)
+                            }
+                        }
+                        if (check != null) {
+                            Box(Modifier.fillMaxWidth(0.56f).widthIn(max = 460.dp).fillMaxHeight().padding(12.dp), contentAlignment = Alignment.Center) { check() }
+                        } else {
+                            Column(Modifier.width(SideColumn).fillMaxHeight().padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Spacer(Modifier.weight(1f))
+                                Shutter(sheetFound, onShutter)
+                                Box(Modifier.weight(1f), contentAlignment = Alignment.BottomCenter) { DoneButton(onClose) }
+                            }
+                        }
+                    }
                 }
             }
         }
     }
+}
+
+/** Close, the exam and its count, and what the scanner is doing ([dot]: its colour). */
+@Composable
+private fun TopBar(title: String, count: String, status: String, dot: Color, onClose: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(48.dp).clip(CircleShape).background(Color(0x66000000)).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.Close, contentDescription = "Close", tint = Color.White)
+            }
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                Text(title, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(count, color = Color(0xCCFFFFFF), fontSize = 14.sp)
+            }
+        }
+        Row(
+            Modifier.padding(top = 12.dp).clip(RoundedCornerShape(999.dp)).background(Color(0xB3000000)).padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(10.dp).clip(CircleShape).background(dot))
+            Text(status, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 10.dp))
+        }
+    }
+}
+
+@Composable
+private fun ResultCard(result: ScanResultUi, modifier: Modifier, onAction: () -> Unit) {
+    Row(modifier.clip(RoundedCornerShape(18.dp)).background(Color.White).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(result.name, color = Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(result.detail, color = Muted, fontSize = 14.sp)
+            if (result.flag != null) Text(result.flag, color = Warn, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 2.dp))
+            if (result.note != null) Text(result.note, color = Brand, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 2.dp))
+            if (result.waiting) Text("Marked once the answer key is in", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp))
+            if (result.action != null) TextButton(onClick = onAction, contentPadding = PaddingValues(horizontal = 0.dp), modifier = Modifier.heightIn(min = 44.dp)) {
+                Text(result.action, color = Brand, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+        Text(result.score, color = Ink, fontSize = if (result.waiting) 20.sp else 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 12.dp))
+    }
+}
+
+@Composable
+private fun Shutter(sheetFound: Boolean, onShutter: () -> Unit) = Box(
+    Modifier.size(80.dp).clip(CircleShape).clickable(onClick = onShutter).semantics { contentDescription = "Scan now" }
+        .border(4.dp, Color.White, CircleShape).padding(8.dp).clip(CircleShape)
+        .background(if (sheetFound) Color.White else Color(0x59FFFFFF)),
+)
+
+@Composable
+private fun DoneButton(onClose: () -> Unit) = Box(
+    Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(999.dp)).background(Color(0x66000000)).clickable(onClick = onClose).padding(horizontal = 22.dp),
+    contentAlignment = Alignment.Center,
+) { Text("Done", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp) }
+
+/**
+ * Lays the content out for the screen turned [degrees] clockwise (0, 90, 180 or 270), then turns it to fit:
+ * a quarter turn lays it out as wide as the screen is tall.
+ */
+fun Modifier.turned(degrees: Int): Modifier = if (degrees % 360 == 0) this else layout { m, c ->
+    val quarter = degrees % 180 != 0
+    val p = m.measure(if (quarter) Constraints(c.minHeight, c.maxHeight, c.minWidth, c.maxWidth) else c)
+    val w = if (quarter) p.height else p.width; val h = if (quarter) p.width else p.height
+    layout(w, h) { p.placeWithLayer((w - p.width) / 2, (h - p.height) / 2) { rotationZ = degrees.toFloat() } }
+}
+
+/**
+ * The way the phone is held, 0, 90, 180 or 270 degrees, from the orientation sensor's [degrees] (0 upright,
+ * 90 with its left side up, as OrientationEventListener says). It stays [current] until the phone is clearly
+ * past halfway to another way, so it doesn't flick back and forth at 45°.
+ */
+fun heldWay(degrees: Int, current: Int): Int {
+    val off = ((degrees - current) % 360 + 540) % 360 - 180   // -180..179 from the way it's held now
+    return if (abs(off) <= 60) current else ((degrees + 45) % 360) / 90 * 90
+}
+
+/**
+ * How far to turn what's drawn over the camera (degrees clockwise) so it reads upright the way the phone is
+ * held. Held flat over a sheet, the phone can't tell which way is up, so it keeps the way it was last held.
+ */
+@Composable
+fun rememberOverlayTurn(): Int {
+    val ctx = LocalContext.current
+    var held by remember { mutableIntStateOf(0) }
+    DisposableEffect(ctx) {
+        val listener = object : OrientationEventListener(ctx) {
+            override fun onOrientationChanged(degrees: Int) {
+                if (degrees != ORIENTATION_UNKNOWN) held = heldWay(degrees, held)
+            }
+        }
+        if (listener.canDetectOrientation()) listener.enable()
+        onDispose { listener.disable() }
+    }
+    return (360 - held) % 360
 }

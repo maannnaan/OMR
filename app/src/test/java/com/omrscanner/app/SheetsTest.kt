@@ -12,6 +12,9 @@ import androidx.compose.ui.graphics.asImageBitmap
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
 import com.android.resources.Density
+import com.omrscanner.app.data.ExamBundle
+import com.omrscanner.app.data.ResultSheet
+import com.omrscanner.app.data.ResultSheetPdf
 import com.omrscanner.app.omr.Layout
 import com.omrscanner.app.omr.SheetCode
 import com.omrscanner.app.omr.SheetLayout
@@ -51,6 +54,43 @@ class SheetsTest {
     @Test fun fiveChoices() = sheet("sheet-english-60x5", Layout(60, 5, "ABC", "English", 3, true, true, "Dhaka Ideal School", "English · 60 questions, 5 choices"))
 
     @Test fun shortQuiz() = sheet("sheet-quiz-12", Layout(12, 4, "123", "English", 0, false, false, "Dhaka Ideal School", "Class test"))
+
+    // ── the result sheet, as it prints ─────────────────────────
+
+    private fun results(name: String, sheet: ResultSheet, page: Int = 0) = paparazzi.snapshot(name) {
+        val bmp = ResultSheetPdf.preview(sheet, 1240, page)
+        Box(Modifier.fillMaxSize().background(Color.White)) {
+            Image(bmp.asImageBitmap(), contentDescription = null, modifier = Modifier.fillMaxWidth().aspectRatio(bmp.width.toFloat() / bmp.height))
+        }
+    }
+
+    private fun of(b: ExamBundle, byPosition: Boolean = false) = ResultSheet.of(b, byPosition, ResultSheet.HEADING, "8 Dec 2026")
+
+    /** 66 of a class of 70, highest marks first: three pages. */
+    private val bigClass by lazy {
+        of(Samples.bundle(11, "Physics weekly test", 70, listOf("001", "002", "003"), keyed = true, scanned = 66, pythagoras = "PHY-W12", marksWrong = 0.25, doubles = true), byPosition = true)
+    }
+
+    @Test fun resultSheet() = results(
+        "results-26",
+        of(Samples.bundle(10, "Physics weekly test", 26, listOf("001", "002", "003"), keyed = true, scanned = 26, pythagoras = "PHY-W12", marksWrong = 0.25, doubles = true)),
+    )
+
+    @Test fun resultSheetFirstPage() = results("results-66-page-1", bigClass, 0)
+
+    @Test fun resultSheetNextPage() = results("results-66-page-2", bigClass, 1)
+
+    @Test fun resultSheetLastPage() = results("results-66-page-3", bigClass, 2)
+
+    /** No class list: no names, so the other columns share the width. */
+    @Test fun resultSheetWithoutNames() = results("results-no-class-list", of(Samples.bundle(6, "Model test · Chemistry", 0, listOf("001", "002"), keyed = true, scanned = 8, pythagoras = "CHEM-M3")))
+
+    /** Names and the exam's name in Bangla. */
+    @Test fun resultSheetInBangla() {
+        val names = listOf("রহিম উদ্দিন", "ফাতেমা আক্তার", "তানভীর হাসান", "নুসরাত জাহান", "সাকিব হোসেন", "মালিহা রহমান", "আরিফ চৌধুরী", "সুমাইয়া ইসলাম")
+        val b = Samples.bundle(12, "পদার্থবিজ্ঞান · সাপ্তাহিক পরীক্ষা", 8, listOf("101"), keyed = true, scanned = 8, bangla = true)
+        results("results-bangla", of(b.copy(students = b.students.mapIndexed { i, s -> s.copy(name = names[i]) }), byPosition = true))
+    }
 
     /**
      * A short exam's sheet ends right below its last row: the box, the warning line, then the bottom corner

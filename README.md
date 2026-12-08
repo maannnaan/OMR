@@ -42,11 +42,18 @@ The app is built for anyone to use: no tabs, plain words, one exam at a time, an
    1. **Print the OMR sheets**: a picture of the sheet, then **Print** (Android's print dialog, which can also save a PDF) or **Share** (to send the PDF to a print shop). Under **Sheet options**: questions, choices, language, roll digits, set code, name lines, school name. There's one A4 sheet per student, and the options lock once sheets have been scanned, because the scanner reads by them. The sheet is as tall as its questions need: its box and the bottom corner squares sit right below the last question, at the top of the page, so a short exam's leftover paper is outside the squares (cut it off if you like).
    2. **Answer key**: tap the right answer for each question (one key per set; the chips at the top switch sets). An exam from Pythagoras gets its answers from the website; on any other exam, **Or fill it in from** under the questions brings them from Pythagoras (by the exam's QR code or Exam ID) or copies every set from a question bank. The key needn't come first: sheets can be scanned before it (see below).
    3. **Scan the sheets**: hold the phone over a sheet. It finds the four corner squares, reads the sheet by itself when steady (or press the round button), buzzes, shows the student's name and marks, then waits for the next sheet, so a stack goes quickly. A sheet it can't be sure of isn't saved: one printed for another exam, one it can't tell which way up, or one too creased for its bubbles to line up. The screen says why, and you scan it again.
+      - **The frame tells you what it sees, at a glance.** While it looks, white corners wait in the sheet's shape with a line of light passing down them. When it finds all four corner squares, the corners turn teal and spring onto them, and follow the sheet as you move; held still, the sheet's outline draws itself in as it gets ready to read. Read and saved, it turns green with a check on the sheet; scanned already, an amber round arrow. Orange with a little shake means something to fix (the status says what), and amber means check the details below. With Android's **Remove animations** setting on, the colours still change but nothing moves.
+      - **Hold the phone any way**: upright, sideways or upside down, over a sheet lying any way round. The words and buttons turn to read upright (held sideways, the round button goes down the side), as in a camera app.
+      - **A sheet scanned already isn't saved again.** Shown again (the same roll, set and answers), it says "Scanned already · not saved again", with **Save anyway** in case it's really another student's (two full-mark sheets on an exam without roll numbers look alike).
+      - **A wrong roll or set is put right there and then**, while the sheet is still in your hand. A roll with two bubbles filled, one not on the class list, or a set code that can't be read holds the sheet before it's saved: type the roll or tap a student (the two rolls two filled bubbles make come first, then students not scanned yet), or tap the set (each with the marks it would give). As you type it says whose roll it is, or what's still wrong. **Save, check later** keeps the sheet as read, to fix on its sheet screen; **Don't save** drops it.
+      - **A roll another sheet has** asks before anything is saved: **Replace the earlier scan** (the same student scanned again: the new reading takes the old one's place, and on Pythagoras the result is sent again), or change the roll if this sheet is another student's. It shows both scans' marks and how many answers read differently.
    4. **Results on Pythagoras**, on an exam from there: each marked sheet goes to the website by itself, a few seconds after it's scanned, so students can look it up (see [Pythagoras](#pythagoras)); the scan screen says how many are there. Without internet they wait on the phone and go when it's back. A sheet deleted here, or whose roll or set is corrected, has its old result taken off the website.
    5. **Publish for students**, on an exam from Pythagoras: **Publish** lets the students see their results at `pythagoras.bd/result` now, without opening the website (after a "Publish the results?" check). It says when they're already published, or from when. **Send to Lecturer.bd**, on an exam from there: its button ("Send 8") sends the checked results Lecturer.bd doesn't have yet. Either way, sheets that need a look, or wait for the answer key, go once they're ready.
 
    **With the answer key in, each sheet is marked as it's scanned. Without it, scan first:** each sheet is saved as read ("Saved · marked once the answer key is in"), shows "No key yet" in the results, and isn't sent anywhere. The moment the key comes, every waiting sheet is marked at once, and the app says how many. The key can be typed in, copied from a question bank, or brought from Pythagoras.
 4. **Results** list every student with their marks. Sheets that need a look come first, with the reason ("Check roll", "Check set", "Same roll"): the sheet screen shows each answer (the right one ringed in green), lets you tap a bubble to fix a misread mark, choose the right student or set, see the photo, **scan the sheet again** (its new reading replaces the old one), or delete the sheet. **Scan more sheets** adds the rest of the stack. **Share** sends a CSV; **Question analysis** shows the hardest questions and the spread of marks.
+
+   **Result sheet** makes the class's results an A4 PDF to share, print or save to Downloads. It has "পিথাগোরাস" at the top (the heading can be changed), then the exam's name and details, the examinees, full marks, highest and average, and a line for each student: roll, name, right, wrong, blank, multiple, score (with a slim bar of how much of the full marks it is) and position. The first three places get gold, silver and bronze. Equal marks share a position (1, 2, 2, 4). It lists the students by roll or by position. A long class runs over several pages, each with the table's heading row and a page number. Sheets still waiting for their answer key aren't on it, and the screen points to any sheet that needs a look first.
 5. **Exam settings** (the gear on an exam): its name and class, the students' names, what two answers on one question mean (counted wrong as in board exams, or your choice on each sheet), and deleting the exam.
 
 How a sheet is marked: two firm marks on one question count as wrong by default; a much lighter second mark counts as rubbed out; a blank question gets 0. An exam from Pythagoras brings its own marks per right answer and its deduction per wrong one, and shows marks the same way the website does (for example 23.75/30).
@@ -62,6 +69,12 @@ How a sheet is marked: two firm marks on one question count as wrong by default;
 | English, 30 questions | Bangla, 50 questions | 100 questions |
 |---|---|---|
 | ![English OMR sheet](app/src/test/snapshots/images/com.omrscanner.app_SheetsTest_english_sheet-english-30.png) | ![Bangla OMR sheet](app/src/test/snapshots/images/com.omrscanner.app_SheetsTest_bangla_sheet-bangla-50.png) | ![100-question OMR sheet](app/src/test/snapshots/images/com.omrscanner.app_SheetsTest_hundred_sheet-english-100.png) |
+
+It draws the result sheet the same way, page by page:
+
+| Result sheet, one page | A big class, page 2 of 3 | The result sheet screen |
+|---|---|---|
+| ![Result sheet](app/src/test/snapshots/images/com.omrscanner.app_SheetsTest_resultSheet_results-26.png) | ![Result sheet, page 2](app/src/test/snapshots/images/com.omrscanner.app_SheetsTest_resultSheetNextPage_results-66-page-2.png) | ![The result sheet screen](app/src/test/snapshots/images/com.omrscanner.app_ScreensTest_resultSheet_8-result-sheet.png) |
 
 `docs/DocScreensTest.kt` draws the document scanner's screens the same way, with sample scans:
 
@@ -129,7 +142,7 @@ camera frame ─▶ grey, reduced to 1200 px ─▶ ink: darker than half the pa
 
 1. It prints sheets with `SheetPdf` and fills them in. Most questions get one firm mark; some are blank, double, erased and re-marked, or have every bubble filled. Names are written in the name boxes and digits above the roll grid.
 2. It photographs them as a phone would:
-   - the camera leaning up to 25° and turned any way (mostly upright, sometimes upside down or sideways);
+   - the camera leaning up to 25° and turned any way (mostly upright, sometimes upside down or sideways); `sheetsReadTurnedAnyWay` also reads every sheet upright, upside down, sideways both ways and at four angles between;
    - paper bent and twisted by up to 4 mm, and a slightly bent lens;
    - uneven light and shadows with soft or sharp edges;
    - blur and sensor noise.
@@ -289,6 +302,8 @@ app/src/main/java/com/omrscanner/app/
 │   ├── lecturer/LecturerApi.kt  Lecturer.bd: sign-in, papers, result upload
 │   ├── pythagoras/PythagorasApi.kt  Pythagoras: Sync QR link, answer keys, results
 │   ├── ExamBundle.kt         grading questions the screens ask
+│   ├── ResultSheet.kt        the result sheet's lines: counts, marks, positions, order, pages
+│   ├── ResultSheetPdf.kt     the result sheet drawn as A4 PDF pages + preview
 │   ├── Repositories.kt       exams, sheets, keys, documents, CSV export
 │   ├── FileStore.kt          storage, share, save to Downloads
 │   └── AppSettings.kt
@@ -297,8 +312,8 @@ app/src/main/java/com/omrscanner/app/
     ├── AppViewModel.kt
     ├── components/Common.kt  the few pieces every screen is built from (screen, card, step, setting row, dialogs…)
     ├── theme/Theme.kt        Lecturer.bd's palette: white cards, warm grey page, one green
-    ├── exams/                home, new exam, exam, exam settings, students, answer key, answer sheets, sheet check, analysis, Lecturer.bd papers, From Pythagoras
-    ├── scan/OmrScanScreen.kt camera + live detection
+    ├── exams/                home, new exam, exam, exam settings, students, answer key, answer sheets, sheet check, analysis, result sheet, Lecturer.bd papers, From Pythagoras
+    ├── scan/                 the camera and live detection, the frame over it (ScanFrame.kt), the check before a sheet is saved
     ├── docs/                 documents, a document, a page, trim & straighten, the PDF sheet, ML Kit launcher
     └── settings/             settings
 tools/omr_simulation.py       algorithm test bench (Python + OpenCV)

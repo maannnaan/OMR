@@ -386,6 +386,7 @@ fun ExamScreen(vm: AppViewModel, nav: NavController, id: Long) {
         onScan = { nav.navigate(Routes.scan(id)) },
         onSheet = { nav.navigate(Routes.review(id, it)) },
         onAnalysis = { nav.navigate(Routes.analysis(id)) },
+        onResults = { nav.navigate(Routes.results(id)) },
         onShare = { vm.shareResults(b) },
         onUpload = {
             if (!uploading) {
@@ -432,7 +433,7 @@ fun ExamContent(
     onBack: () -> Unit, onSettings: () -> Unit, onKey: () -> Unit, onPrint: () -> Unit, onScan: () -> Unit,
     onSheet: (Long) -> Unit, onAnalysis: () -> Unit, onShare: () -> Unit, onUpload: () -> Unit, onSignIn: () -> Unit,
     fetching: Boolean = false, onGetAnswers: () -> Unit = onKey, sending: ResultSync.State? = null,
-    publishing: Boolean = false, onPublish: () -> Unit = {},
+    publishing: Boolean = false, onPublish: () -> Unit = {}, onResults: () -> Unit = {},
 ) {
     var showMissing by rememberSaveable { mutableStateOf(false) }
     val toCheck = b.sheets.sortedBy { it.scannedAt }.firstOrNull { b.needsCheck(it) }
@@ -485,7 +486,7 @@ fun ExamContent(
                     action = "Check", onAction = { onSheet(toCheck.id) },
                 )
             }
-            if (b.pointsList.isNotEmpty()) item { SummaryCard(b, onAnalysis) }
+            if (b.pointsList.isNotEmpty()) item { SummaryCard(b, onResults, onAnalysis) }
             item { ResultsCard(b, onSheet) }
             if (b.unmatched.isNotEmpty()) item { NotScannedCard(b, showMissing) { showMissing = !showMissing } }
         }
@@ -611,7 +612,7 @@ private fun SendStep(b: ExamBundle, signedIn: Boolean, sending: Boolean, onSend:
 }
 
 @Composable
-private fun SummaryCard(b: ExamBundle, onAnalysis: () -> Unit) {
+private fun SummaryCard(b: ExamBundle, onResults: () -> Unit, onAnalysis: () -> Unit) {
     val marks = b.pointsList
     AppCard {
         Row(Modifier.fillMaxWidth().padding(vertical = 16.dp)) {
@@ -620,6 +621,8 @@ private fun SummaryCard(b: ExamBundle, onAnalysis: () -> Unit) {
             Stat(b.scoreText(marks.minOrNull()).takeIf { marks.isNotEmpty() } ?: "—", "Lowest", Modifier.weight(1f))
         }
         RowDivider(0.dp)
+        SettingRow("Result sheet", "Everyone's marks and positions, as a PDF", onResults)
+        RowDivider()
         SettingRow("Question analysis", "Which questions were hardest", onAnalysis)
     }
 }

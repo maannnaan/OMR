@@ -8,6 +8,8 @@ import androidx.lifecycle.viewModelScope
 import com.omrscanner.app.OmrApp
 import com.omrscanner.app.data.DocWithPages
 import com.omrscanner.app.data.ExamBundle
+import com.omrscanner.app.data.ResultSheet
+import com.omrscanner.app.data.ResultSheetPdf
 import com.omrscanner.app.data.bank.Paper
 import com.omrscanner.app.data.bank.PaperSummary
 import com.omrscanner.app.data.db.DocPageEntity
@@ -262,10 +264,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         done()
     }
 
-    /** A sheet scanned again: its new reading replaces the old one. */
+    /** A sheet scanned again from its review: its new reading replaces the old one. */
     suspend fun rescan(old: SheetEntity, r: OmrReader.Result): SheetEntity = c.exams.rescan(old, r)
 
-    suspend fun saveScan(examId: Long, r: OmrReader.Result): SheetEntity = c.exams.addScan(examId, r)
+    /**
+     * Saves a sheet from the scan screen under [roll] and [set], then [then] with it (null if it couldn't be saved,
+     * said in a toast). With [replace] it takes that sheet's place: the same student's earlier scan. It's saved
+     * even if the screen closes meanwhile.
+     */
+    fun saveScan(examId: Long, r: OmrReader.Result, roll: String, set: String, replace: SheetEntity? = null, then: (SheetEntity?) -> Unit = {}) =
+        viewModelScope.launch {
+            val s = try {
+                if (replace != null) c.exams.rescan(replace, r, roll, set) else c.exams.addScan(examId, r, roll, set)
+            } catch (e: Exception) {
+                toast(e.message ?: "Couldn't save the sheet"); null
+            }
+            then(s)
+        }
     private val sheetWrites = Mutex()
     fun updateSheet(s: SheetEntity) = io { sheetWrites.withLock { c.exams.updateSheet(s) } }
     fun deleteSheet(s: SheetEntity) = io { c.exams.deleteSheet(s) }
@@ -287,6 +302,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** One sheet per student; one page when there's no class list (the print dialog sets how many). */
     private val ExamBundle.copies get() = if (openRoll) 1 else total
+
+    /** The result sheet as a PDF, then [then] with it. */
+    private fun resultPdf(sheet: ResultSheet, then: suspend (File) -> Unit) = io {
+        val f = files.exportFile("${sheet.title} - Result sheet.pdf")
+        withContext(Dispatchers.Default) { ResultSheetPdf.write(sheet, f) }
+        then(f)
+    }
+
+    fun shareResultSheet(sheet: ResultSheet) = resultPdf(sheet) { files.share(it, "application/pdf", "Share the result sheet") }
+
+    /** Android's print dialog for the result sheet (it can also save it as a PDF). */
+    fun printResultSheet(activity: android.content.Context, sheet: ResultSheet) = resultPdf(sheet) { files.print(activity, it, "${sheet.title} result sheet") }
+
+    fun saveResultSheet(sheet: ResultSheet) = resultPdf(sheet) { toast("Saved to " + withContext(Dispatchers.IO) { files.saveToDownloads(it, "application/pdf") }) }
 
     // ── documents ───────────────────────────────────────────
     /** Page pictures for the document screens, drawn off the main thread, a few at a time so scrolling stays smooth. */
