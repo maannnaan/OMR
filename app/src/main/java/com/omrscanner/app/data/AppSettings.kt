@@ -88,7 +88,22 @@ class AppSettings(context: Context) {
         get() = _scanTipsSeen
         set(v) { _scanTipsSeen = v; prefs.edit().putBoolean(K_TIPS, v).apply() }
 
+    private var _resultHeading by mutableStateOf(prefs.getString(K_RESULT_HEADING, null) ?: ResultSheet.HEADING)
+    private var _resultByPosition by mutableStateOf(prefs.getBoolean(K_RESULT_ORDER, false))
+
+    /** The line at the top of every result sheet, above the exam's name. */
+    var resultHeading: String
+        get() = _resultHeading
+        set(v) { _resultHeading = v.trim().ifEmpty { ResultSheet.HEADING }; prefs.edit().putString(K_RESULT_HEADING, _resultHeading).apply() }
+
+    /** Result sheets list the highest marks first, rather than by roll. */
+    var resultByPosition: Boolean
+        get() = _resultByPosition
+        set(v) { _resultByPosition = v; prefs.edit().putBoolean(K_RESULT_ORDER, v).apply() }
+
     private companion object {
+        const val K_RESULT_HEADING = "result_heading"
+        const val K_RESULT_ORDER = "result_by_position"
         const val K_TURN = "doc_auto_turn"
         const val K_TIPS = "doc_tips_seen"
         const val K_AUTO = "auto_capture"

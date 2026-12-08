@@ -73,6 +73,25 @@ class OmrSimulationTest {
         assertTrue("too many refused: ${tally.summary()}", tally.readShare("normal") >= 0.9)
     }
 
+    /**
+     * However the phone is held over the sheet, it reads the same: every design with the sheet upright, upside
+     * down, sideways either way and at angles between, in the picture.
+     */
+    @Test fun sheetsReadTurnedAnyWay() {
+        val tally = Tally("turned in the picture")
+        val turns = listOf(0.0, 90.0, 180.0, 270.0, 33.0, 128.0, 211.0, 317.0)
+        layouts.forEachIndexed { li, (name, layout) ->
+            if (only != null && name.replace("×", "x") != only) return@forEachIndexed
+            turns.forEachIndexed { ti, t ->
+                val c = Conditions.normal(Random(8000L * li + ti), turned = t)
+                tally.add("${t.toInt()}°", trial(layout, layout, 2, c, Random(29L * li + ti), "$name-turn${t.toInt()}"))
+            }
+        }
+        tally.report()
+        assertEquals("sheets read wrong", 0, tally.wrong)
+        assertTrue("too many refused: ${tally.summary()}", tally.readShare("normal") >= 0.9)
+    }
+
     @Test fun sheetsPrintedBeforeStillRead() {
         val tally = Tally("full-page sheet (design 1)")
         layouts.take(4).forEachIndexed { li, (name, layout) ->
@@ -441,9 +460,9 @@ private class Conditions(
             }
         }
 
-        /** Lying on a desk, phone held over it by hand. */
-        fun normal(r: Random) = Conditions(
-            tilt = r.between(0.0, 20.0), tiltDir = r.between(0.0, 360.0), turn = r.turn(0.1),
+        /** Lying on a desk, phone held over it by hand; turned [turned] degrees in the picture, when given. */
+        fun normal(r: Random, turned: Double? = null) = Conditions(
+            tilt = r.between(0.0, 20.0), tiltDir = r.between(0.0, 360.0), turn = r.turn(0.1).let { turned ?: it },
             fill = r.between(0.5, 0.92), shiftX = r.between(-1.0, 1.0), shiftY = r.between(-1.0, 1.0),
             focal = r.between(1300.0, 1700.0), lens = r.between(-0.008, 0.008), curl = DoubleArray(3) { r.between(-9.0, 9.0) },
             gain = r.between(0.6, 0.95), gradX = r.between(-0.25, 0.25), gradY = r.between(-0.25, 0.25),

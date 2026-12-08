@@ -85,6 +85,30 @@ data class ExamBundle(
         return null
     }
 
+    // ── a sheet just read, before it's saved ─────────────────
+    /** Whether a roll can be saved as it is: the exam has no roll, or it's a student's. */
+    fun rollOk(roll: String) = exam.rollDigits == 0 || student(roll) != null
+
+    /**
+     * Whether a set code can be saved as it is: the exam has no set code, it's one of the exam's sets, or,
+     * before any answers are in (so the sets aren't known yet), it was read or typed in full.
+     */
+    fun setOk(set: String) = !exam.setCode || if (noKey) set.isNotEmpty() && set.all(Char::isDigit) else key(set) != null
+
+    /** The sheet already saved under [roll], other than [except]; none when the exam has no roll. */
+    fun sheetWithRoll(roll: String, except: Long? = null): SheetEntity? =
+        if (exam.rollDigits == 0) null else sheets.firstOrNull { it.id != except && it.roll == roll }
+
+    /**
+     * The saved sheet this reading is, scanned again: the same roll and set as the scanner read them then, and
+     * the same answers (but for ones the teacher has fixed since). Null for a new sheet.
+     */
+    fun alreadyScanned(roll: String, set: String, marks: List<Mark>): SheetEntity? = sheets.firstOrNull { s ->
+        s.rollRead == roll && s.setRead == set && marks(s).let { was ->
+            was.size == marks.size && was.indices.all { i -> was[i].fixed || (was[i].v == marks[i].v && was[i].multi == marks[i].multi) }
+        }
+    }
+
     fun needsCheck(s: SheetEntity) = !s.approved && (Grading.issues(marks(s), exam.doubleRule) > 0 || idIssue(s) != null)
     val reviewCount get() = sheets.count { needsCheck(it) }
     val unmatched get() = students.filter { st -> sheets.none { it.roll == st.roll } }

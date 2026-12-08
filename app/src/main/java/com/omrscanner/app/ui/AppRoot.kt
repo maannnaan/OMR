@@ -23,6 +23,7 @@ import com.omrscanner.app.ui.docs.LocalPageArt
 import com.omrscanner.app.ui.docs.PageEditorScreen
 import com.omrscanner.app.ui.docs.TrimScreen
 import com.omrscanner.app.ui.exams.AnalysisScreen
+import com.omrscanner.app.ui.exams.ResultSheetScreen
 import com.omrscanner.app.ui.exams.AnswerKeyScreen
 import com.omrscanner.app.ui.exams.BankScreen
 import com.omrscanner.app.ui.exams.ExamScreen
@@ -69,6 +70,8 @@ object Routes {
     fun examSettings(id: Long) = "exam/$id/settings"
     fun students(id: Long) = "exam/$id/students"
     fun analysis(id: Long) = "exam/$id/analysis"
+    /** Everyone's marks and positions, as a PDF to share or print. */
+    fun results(id: Long) = "exam/$id/results"
     fun doc(id: Long) = "doc/$id"
     fun page(doc: Long, page: Long) = "doc/$doc/page/$page"
     fun trim(doc: Long, page: Long) = "doc/$doc/page/$page/trim"
@@ -111,6 +114,7 @@ private fun AppNav(vm: AppViewModel, nav: NavHostController) {
         exam("/settings") { ExamSettingsScreen(vm, nav, it) }
         exam("/students") { StudentsScreen(vm, nav, it) }
         exam("/analysis") { AnalysisScreen(vm, nav, it) }
+        exam("/results") { ResultSheetScreen(vm, nav, it) }
         composable(
             "exam/{id}/review/{sheet}",
             listOf(navArgument("id") { type = NavType.LongType }, navArgument("sheet") { type = NavType.LongType }),

@@ -291,11 +291,17 @@ fun rememberSheetPreview(layout: Layout, widthPx: Int = 900): ImageBitmap? {
  * tall as its questions need, and the rest of the page is blank, below the bottom corner squares.
  */
 @Composable
-fun SheetPicture(image: ImageBitmap?, widthFraction: Float = 0.78f) {
+fun SheetPicture(image: ImageBitmap?, widthFraction: Float = 0.78f, description: String = "How the OMR sheet looks") {
     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(InsetBg).padding(vertical = 20.dp), contentAlignment = Alignment.Center) {
-        Box(Modifier.fillMaxWidth(widthFraction).aspectRatio(SheetLayout.W / SheetLayout.H).shadow(3.dp).background(Color.White)) {
-            image?.let { Image(it, contentDescription = "How the OMR sheet looks", modifier = Modifier.fillMaxWidth().aspectRatio(it.width.toFloat() / it.height)) }
-        }
+        PaperPage(image, description, Modifier.fillMaxWidth(widthFraction))
+    }
+}
+
+/** A sheet of A4 with a soft shadow, and [image] on it once it's drawn. */
+@Composable
+fun PaperPage(image: ImageBitmap?, description: String, modifier: Modifier = Modifier) {
+    Box(modifier.aspectRatio(SheetLayout.W / SheetLayout.H).shadow(3.dp).background(Color.White)) {
+        image?.let { Image(it, contentDescription = description, modifier = Modifier.fillMaxWidth().aspectRatio(it.width.toFloat() / it.height)) }
     }
 }
 

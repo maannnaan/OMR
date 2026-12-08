@@ -115,9 +115,10 @@ class ExamRepository(private val db: AppDatabase, private val files: FileStore) 
         return rows.size
     }
 
-    suspend fun addScan(examId: Long, r: OmrReader.Result): SheetEntity = withContext(Dispatchers.IO) {
+    /** Saves a sheet just read, under [roll] and [set]: what was read, or what the teacher put right on the scan screen. */
+    suspend fun addScan(examId: Long, r: OmrReader.Result, roll: String = r.roll, set: String = r.set): SheetEntity = withContext(Dispatchers.IO) {
         val path = files.saveJpeg(r.image, "scans", 82)
-        val s = SheetEntity(examId = examId, rollRead = r.roll, roll = r.roll, setRead = r.set, setCode = r.set, marks = MarkCodec.encode(r.marks),
+        val s = SheetEntity(examId = examId, rollRead = r.roll, roll = roll, setRead = r.set, setCode = set, marks = MarkCodec.encode(r.marks),
             rollAlt = r.rollAlt, setAlt = r.setAlt, tilt = r.tilt, rotation = r.rotation, imagePath = path)
         s.copy(id = dao.insertSheet(s))
     }
@@ -235,12 +236,20 @@ class ExamRepository(private val db: AppDatabase, private val files: FileStore) 
         return dao.sheetsFor(examId).count { (if (e.setCode) it.setCode else NO_SET) in keyed }
     }
 
-    /** Replaces a sheet's reading with a new scan of it: what was read and the photo; nothing approved or sent yet. */
-    suspend fun rescan(old: SheetEntity, r: OmrReader.Result): SheetEntity = withContext(Dispatchers.IO) {
+    /**
+     * Replaces a sheet's reading with a new scan of it: what was read and the photo; nothing approved or sent yet.
+     * It goes under [roll] and [set]: by default the new reading's, but a roll or set the teacher put right stays
+     * when the new scan reads it as the old one did.
+     */
+    suspend fun rescan(
+        old: SheetEntity, r: OmrReader.Result,
+        roll: String = if (r.roll == old.rollRead) old.roll else r.roll,
+        set: String = if (r.set == old.setRead) old.setCode else r.set,
+    ): SheetEntity = withContext(Dispatchers.IO) {
         val path = files.saveJpeg(r.image, "scans", 82)
         files.delete(old.imagePath)
         val s = old.copy(
-            rollRead = r.roll, roll = r.roll, setRead = r.set, setCode = r.set, marks = MarkCodec.encode(r.marks),
+            rollRead = r.roll, roll = roll, setRead = r.set, setCode = set, marks = MarkCodec.encode(r.marks),
             rollAlt = r.rollAlt, setAlt = r.setAlt, tilt = r.tilt, rotation = r.rotation, imagePath = path,
             approved = false, scannedAt = System.currentTimeMillis(), uploadedAt = null,
         )
