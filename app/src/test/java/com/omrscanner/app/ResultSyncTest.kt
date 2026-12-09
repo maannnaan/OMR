@@ -168,12 +168,13 @@ class ResultSyncTest {
     }
 
     @Test fun sheetsThatNeedACheckWait() = runBlocking {
-        // roll 031 isn't on the class list of 30: the teacher picks the student first
-        db.value = listOf(bundle(listOf(sheet(1, "031"), sheet(2, "002"))))
+        // roll 0?1 has a digit that couldn't be read: the teacher puts it right first. Roll 031 isn't on the class
+        // list of 30, but a roll number can be anything: it goes
+        db.value = listOf(bundle(listOf(sheet(1, "0?1"), sheet(2, "002"), sheet(3, "031"))))
         sync()
-        until("the fine one sent") { sent().isNotEmpty() }
+        until("the fine ones sent") { sent().size >= 2 }
         delay(200)
-        assertEquals(listOf("002"), sent())
+        assertEquals(listOf("002", "031"), sent().sorted())
     }
 
     @Test fun examsNotFromPythagorasStayOnThePhone() = runBlocking {
@@ -245,8 +246,8 @@ class ResultSyncTest {
         db.value = listOf(bundle(listOf(sheet(1, "003"))))
         sync()
         until("sent") { db.value[0].sheets[0].sentRoll == "003" }
-        // corrected to a roll that isn't on the class list: it waits for a check, but the old result can't stay
-        db.update { all -> all.map { b -> b.copy(sheets = b.sheets.map { it.copy(roll = "099", uploadedAt = null) }) } }
+        // corrected to a set the exam doesn't have: it waits for a check, but the old result can't stay
+        db.update { all -> all.map { b -> b.copy(sheets = b.sheets.map { it.copy(setCode = "105", uploadedAt = null) }) } }
         until("taken off") { gone().isNotEmpty() && db.value[0].sheets[0].sentRoll == null }
         assertEquals(listOf("003"), sent())
     }

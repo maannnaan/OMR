@@ -50,6 +50,13 @@ data class ExamBundle(
     /** A Pythagoras exam without a class list: any roll read in full is taken, and the student is named by it. */
     val openRoll: Boolean get() = fromPythagoras && students.isEmpty() && exam.rollDigits > 0
 
+    /**
+     * Whether any roll read in full is a student's: a roll number can be anything (a school's own numbers, not
+     * just the 01, 02… a class list made here counts up to), named by its number when it isn't on the list. Only
+     * an exam from a Lecturer.bd paper takes just its own students' rolls, as that website does.
+     */
+    val anyRoll: Boolean get() = exam.rollDigits > 0 && !fromLecturer
+
     /** The students: the class list, or for an [openRoll] exam everyone scanned so far. */
     val total get() = if (openRoll) sheets.size else students.size
 
@@ -71,8 +78,9 @@ data class ExamBundle(
 
     /** How many questions the sheet got right (see [points] for its marks); null until its key is in. */
     fun score(s: SheetEntity): Int? = if (waiting(s)) null else Grading.score(marks(s), key(s.setCode))
+    /** The student whose roll this is: on the class list, or (see [anyRoll]) any roll read in full, named by its number. */
     fun student(roll: String): StudentEntity? = students.firstOrNull { it.roll == roll }
-        ?: if (openRoll && roll.length == exam.rollDigits && roll.all(Char::isDigit)) StudentEntity(examId = exam.id, roll = roll, name = "Roll $roll") else null
+        ?: if (anyRoll && roll.length == exam.rollDigits && roll.all(Char::isDigit)) StudentEntity(examId = exam.id, roll = roll, name = "Roll $roll") else null
     fun nameOf(s: SheetEntity) = student(s.roll)?.let { it.name.ifBlank { "Roll ${it.roll}" } } ?: "Unknown student"
 
     fun idIssue(s: SheetEntity): IdIssue? {
@@ -86,7 +94,10 @@ data class ExamBundle(
     }
 
     // ── a sheet just read, before it's saved ─────────────────
-    /** Whether a roll can be saved as it is: the exam has no roll, or it's a student's. */
+    /**
+     * Whether a roll can be saved as it is: the exam has no roll, or it's read in full, one bubble in each column
+     * (on an exam from a Lecturer.bd paper, one of its students').
+     */
     fun rollOk(roll: String) = exam.rollDigits == 0 || student(roll) != null
 
     /**

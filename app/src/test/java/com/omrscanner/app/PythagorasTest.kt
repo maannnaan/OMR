@@ -161,7 +161,7 @@ class PythagorasTest {
         assertEquals(2 - 1 * 0.25, b.copy(exam = b.exam.copy(doubleRule = "review")).points(s)!!, 1e-9)
     }
 
-    @Test fun withoutAClassListAnyRollReadInFullIsTaken() {
+    @Test fun anyRollReadInFullIsTakenWithOrWithoutAClassList() {
         val ok = sheet(1, "045", List(5) { Mark(0) })
         val unclear = sheet(2, "0?5", List(5) { Mark(0) })
         val b = exam(false, ok, unclear)
@@ -172,9 +172,12 @@ class PythagorasTest {
         assertEquals(2, b.total)
         assertTrue(b.unmatched.isEmpty())
         assertEquals(listOf(1L), b.toUpload.map { it.id })
-        // with a class list, an unknown roll needs a look as before
-        assertFalse(exam(true, ok).openRoll)
-        assertTrue(exam(true, ok).needsCheck(ok))
+        // with a class list too: a roll number can be anything, named by its number when it isn't on the list
+        val listed = exam(true, ok)
+        assertFalse(listed.openRoll)
+        assertFalse(listed.needsCheck(ok))
+        assertEquals("Roll 045", listed.nameOf(ok))
+        assertTrue(exam(true, unclear).needsCheck(unclear))
     }
 
     @Test fun sendsEachSheetAsTheResultsFeedReadsIt() {

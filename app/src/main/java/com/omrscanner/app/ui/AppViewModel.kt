@@ -264,8 +264,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         done()
     }
 
-    /** A sheet scanned again from its review: its new reading replaces the old one. */
-    suspend fun rescan(old: SheetEntity, r: OmrReader.Result, roll: String): SheetEntity = c.exams.rescan(old, r, roll)
+    /** A sheet scanned again from its review: its new reading replaces the old one, under [roll] and [set]. */
+    suspend fun rescan(old: SheetEntity, r: OmrReader.Result, roll: String, set: String): SheetEntity = c.exams.rescan(old, r, roll, set)
 
     /**
      * Saves a sheet from the scan screen under [roll] and [set], then [then] with it (null if it couldn't be saved,

@@ -74,6 +74,9 @@ import com.omrscanner.app.ui.components.SectionTitle
 import com.omrscanner.app.ui.components.Tone
 import com.omrscanner.app.ui.components.fieldColors
 import com.omrscanner.app.ui.components.plural
+import com.omrscanner.app.ui.scan.bubbleChoices
+import com.omrscanner.app.ui.scan.filledWords
+import com.omrscanner.app.ui.scan.orList
 import com.omrscanner.app.ui.theme.Bad
 import com.omrscanner.app.ui.theme.BadSoft
 import com.omrscanner.app.ui.theme.Brand
@@ -216,7 +219,11 @@ fun ReviewContent(
             }
         }
         val problem = when (issue) {
-            IdIssue.ROLL_MISSING -> if (s.roll.contains('?') && s.rollAlt.isNotEmpty()) "Two bubbles are filled in the roll number." else "Roll ${s.roll} isn't on the student list."
+            IdIssue.ROLL_MISSING -> when {
+                s.roll.contains('?') && s.rollAlt.isNotEmpty() -> "${filledWords(s.rollAlt)} filled in the roll number."
+                s.roll.length != b.exam.rollDigits || !s.roll.all(Char::isDigit) -> "The roll couldn't be read in full."
+                else -> "Roll ${s.roll} isn't on the student list."
+            }
             IdIssue.ROLL_DUP -> "Another sheet has roll ${s.roll} too. Check the name written on this one."
             IdIssue.SET -> "The set code couldn't be read, so this sheet isn't marked yet."
             null -> null
@@ -306,13 +313,14 @@ private fun EditChip(text: String, warn: Boolean, onClick: () -> Unit) {
 private fun RollDialog(vm: AppViewModel, b: ExamBundle, s: SheetEntity, close: () -> Unit) {
     var v by remember { mutableStateOf(if (b.student(s.roll) != null) s.roll else "") }
     val digits = b.students.firstOrNull()?.roll?.length ?: b.exam.rollDigits
-    // a roll column with two bubbles filled gives exactly two rolls it could be
-    val cand = if (s.rollAlt.isNotEmpty() && s.roll.contains('?')) {
-        val col = s.rollAlt.substringBefore(':').toInt()
-        s.rollAlt.substringAfter(':').map { d -> s.roll.substring(0, col) + d + s.roll.substring(col + 1) }
-    } else emptyList()
-    val suggestions = (cand.mapNotNull { b.student(it) } + b.unmatched).distinctBy { it.roll }.take(12)
+    // a student on the class list by name; any other roll (see ExamBundle.anyRoll) by its number
+    fun listed(roll: String) = b.students.any { it.roll == roll }
+    // the rolls the filled bubbles make, where a roll column has more than one (of many, those on the class list)
+    val cand = if (s.roll.contains('?')) bubbleChoices(s.roll, s.rollAlt) else emptyList()
+    val made = if (cand.size <= 4) cand else cand.filter { listed(it) }
+    val suggestions = (made.mapNotNull { b.student(it) } + b.unmatched).distinctBy { it.roll }.take(12)
     val stu = b.student(v)
+    val who = stu?.let { if (listed(it.roll)) it.name else "roll ${it.roll}" }
     // no two sheets share a roll: one that's another sheet's can only be given by replacing that sheet
     val other = if (stu != null) b.rollTaken(v, except = s.id) else null
     val taken = other != null
@@ -322,7 +330,7 @@ private fun RollDialog(vm: AppViewModel, b: ExamBundle, s: SheetEntity, close: (
         text = {
             Column {
                 Text(
-                    if (cand.isNotEmpty()) "Two bubbles are filled: it could be ${cand.joinToString(" or ")}." else "The scanner read “${s.rollRead}”. Check the name written on the sheet.",
+                    if (cand.size in 2..4) "${filledWords(s.rollAlt)} filled: it could be ${orList(cand)}." else "The scanner read “${s.rollRead}”. Check the name written on the sheet.",
                     fontSize = 14.sp, color = Muted,
                 )
                 androidx.compose.material3.OutlinedTextField(
@@ -347,7 +355,7 @@ private fun RollDialog(vm: AppViewModel, b: ExamBundle, s: SheetEntity, close: (
                 if (suggestions.isNotEmpty()) {
                     Text("Not scanned yet", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(suggestions) { st -> Chip("${st.roll} · ${st.name.substringBefore(' ')}", v == st.roll, { v = st.roll }) }
+                        items(suggestions) { st -> Chip(if (listed(st.roll)) "${st.roll} · ${st.name.substringBefore(' ')}" else st.roll, v == st.roll, { v = st.roll }) }
                     }
                 }
             }
@@ -355,9 +363,9 @@ private fun RollDialog(vm: AppViewModel, b: ExamBundle, s: SheetEntity, close: (
         confirmButton = {
             TextButton(onClick = {
                 when {
-                    stu == null -> vm.toast("Pick a roll that's on the student list")
-                    other != null -> { vm.giveRoll(s, v, other); vm.toast("This sheet is ${stu.name}'s; the other one is deleted"); close() }
-                    else -> { vm.updateSheet(s.copy(roll = v)); vm.toast("This sheet is now ${stu.name}'s"); close() }
+                    stu == null -> vm.toast(if (v.length < digits) "Enter all $digits digits of the roll" else "Pick a roll that's on the student list")
+                    other != null -> { vm.giveRoll(s, v, other); vm.toast("This sheet is $who's; the other one is deleted"); close() }
+                    else -> { vm.updateSheet(s.copy(roll = v)); vm.toast("This sheet is now $who's"); close() }
                 }
             }) { Text(if (taken) "Replace that sheet" else "Save", color = if (taken) Warn else Brand, fontWeight = FontWeight.SemiBold) }
         },
@@ -369,16 +377,12 @@ private fun RollDialog(vm: AppViewModel, b: ExamBundle, s: SheetEntity, close: (
 private fun SetDialog(vm: AppViewModel, b: ExamBundle, s: SheetEntity, marks: List<Mark>, close: () -> Unit) {
     var v by remember { mutableStateOf(if (b.key(s.setCode) != null) s.setCode else "") }
     fun scoreFor(set: String) = b.points(marks, b.key(set)) ?: 0.0
-    // narrow by what was read (a column with two bubbles gives two digits; a blank digit matches any), then rank by marks
+    // narrow by what was read (a column with more than one bubble gives its digits; a blank digit matches any), then rank by marks
     val read = s.setRead
-    val pool = when {
-        s.setAlt.isNotEmpty() -> {
-            val col = s.setAlt.substringBefore(':').toInt()
-            s.setAlt.substringAfter(':').map { read.substring(0, col) + it + read.substring(col + 1) }.filter { b.key(it) != null }
-        }
-        read.contains('?') -> { val re = Regex("^" + read.replace("?", "\\d") + "$"); b.sets.filter { re.matches(it) } }
-        else -> emptyList()
-    }.ifEmpty { b.sets }
+    val pattern = Regex("^" + read.replace("?", "\\d") + "$")
+    val pool = bubbleChoices(read, s.setAlt).filter { b.key(it) != null }
+        .ifEmpty { if (read.contains('?')) b.sets.filter { pattern.matches(it) } else emptyList() }
+        .ifEmpty { b.sets }
     val best = pool.sortedByDescending { scoreFor(it) }.take(4)
     AlertDialog(
         onDismissRequest = close,
