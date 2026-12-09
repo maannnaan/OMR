@@ -265,7 +265,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** A sheet scanned again from its review: its new reading replaces the old one. */
-    suspend fun rescan(old: SheetEntity, r: OmrReader.Result): SheetEntity = c.exams.rescan(old, r)
+    suspend fun rescan(old: SheetEntity, r: OmrReader.Result, roll: String): SheetEntity = c.exams.rescan(old, r, roll)
 
     /**
      * Saves a sheet from the scan screen under [roll] and [set], then [then] with it (null if it couldn't be saved,
@@ -284,6 +284,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val sheetWrites = Mutex()
     fun updateSheet(s: SheetEntity) = io { sheetWrites.withLock { c.exams.updateSheet(s) } }
     fun deleteSheet(s: SheetEntity) = io { c.exams.deleteSheet(s) }
+    /** Sheet [s] is roll [roll]'s: [other], the same student's earlier sheet with that roll, is deleted. */
+    fun giveRoll(s: SheetEntity, roll: String, other: SheetEntity) = io { sheetWrites.withLock { c.exams.giveRoll(s, roll, other) } }
 
     fun shareResults(b: ExamBundle) = io { files.share(c.exams.exportCsv(b), "text/csv", "Share results") }
 

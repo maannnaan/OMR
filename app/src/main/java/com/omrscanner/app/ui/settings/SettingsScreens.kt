@@ -53,6 +53,7 @@ data class SettingsState(
     val bankUrl: String,
     val version: String,
     val autoTurn: Boolean = true,
+    val beep: Boolean = true,
 )
 
 @Composable
@@ -62,7 +63,7 @@ fun SettingsScreen(vm: AppViewModel, nav: NavController, signIn: Boolean = false
     val version = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull().orEmpty() }
     var signingIn by remember { mutableStateOf(false) }
     SettingsContent(
-        SettingsState(s.lecturerSignedIn, s.lecturerName, s.lecturerUrl, s.pythagorasUrl, s.schoolName, s.autoCapture, s.maxTilt, s.erasePct, s.bankUrl, version, s.autoTurn),
+        SettingsState(s.lecturerSignedIn, s.lecturerName, s.lecturerUrl, s.pythagorasUrl, s.schoolName, s.autoCapture, s.maxTilt, s.erasePct, s.bankUrl, version, s.autoTurn, s.scanBeep),
         signingIn = signingIn,
         onBack = { nav.popBackStack() },
         onSignIn = { id, password, done -> signingIn = true; vm.lecturerSignIn(id, password) { ok -> signingIn = false; done(ok) } },
@@ -75,6 +76,7 @@ fun SettingsScreen(vm: AppViewModel, nav: NavController, signIn: Boolean = false
         onErasePct = { s.erasePct = it },
         onBankUrl = { s.bankUrl = it },
         onAutoTurn = { s.autoTurn = it },
+        onBeep = { s.scanBeep = it },
         // sent here to sign in (to bring in a paper, or send results): back there once signed in
         startDialog = if (signIn) "signin" else null,
         onSignedIn = { if (signIn) nav.popBackStack() },
@@ -91,7 +93,7 @@ fun SettingsContent(
     onBack: () -> Unit, onSignIn: (identifier: String, password: String, done: (Boolean) -> Unit) -> Unit, onSignOut: () -> Unit,
     onLecturerUrl: (String) -> Unit, onPythagorasUrl: (String) -> Unit, onSchool: (String) -> Unit, onAutoCapture: (Boolean) -> Unit,
     onMaxTilt: (Int) -> Unit, onErasePct: (Int) -> Unit, onBankUrl: (String) -> Unit,
-    startDialog: String? = null, onSignedIn: () -> Unit = {}, onAutoTurn: (Boolean) -> Unit = {},
+    startDialog: String? = null, onSignedIn: () -> Unit = {}, onAutoTurn: (Boolean) -> Unit = {}, onBeep: (Boolean) -> Unit = {},
 ) {
     var dialog by remember { mutableStateOf(startDialog) }
     var advanced by rememberSaveable { mutableStateOf(false) }
@@ -104,6 +106,12 @@ fun SettingsContent(
         item {
             AppCard {
                 SwitchRow("Scan by itself", if (state.autoCapture) "Takes the photo as soon as the sheet is steady" else "You tap the round button for each sheet", state.autoCapture, onAutoCapture)
+                RowDivider()
+                SwitchRow(
+                    "Beep for a good sheet",
+                    if (state.beep) "When a sheet is read with nothing to check. Not when the phone is on silent" else "No sound",
+                    state.beep, onBeep,
+                )
             }
         }
 

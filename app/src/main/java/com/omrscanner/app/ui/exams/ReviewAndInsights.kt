@@ -313,7 +313,9 @@ private fun RollDialog(vm: AppViewModel, b: ExamBundle, s: SheetEntity, close: (
     } else emptyList()
     val suggestions = (cand.mapNotNull { b.student(it) } + b.unmatched).distinctBy { it.roll }.take(12)
     val stu = b.student(v)
-    val taken = stu != null && b.sheets.any { it.id != s.id && it.roll == v }
+    // no two sheets share a roll: one that's another sheet's can only be given by replacing that sheet
+    val other = if (stu != null) b.rollTaken(v, except = s.id) else null
+    val taken = other != null
     AlertDialog(
         onDismissRequest = close,
         title = { Text("Whose sheet is this?") },
@@ -332,6 +334,16 @@ private fun RollDialog(vm: AppViewModel, b: ExamBundle, s: SheetEntity, close: (
                     when { v.length < digits -> "Enter $digits digits"; stu == null -> "Not on the student list"; taken -> "${stu.name} · already has a sheet"; else -> stu.name },
                     color = when { v.length < digits -> Muted; stu == null -> Bad; taken -> Warn; else -> Brand }, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp),
                 )
+                if (other != null) {
+                    Column(Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(WarnSoft).padding(10.dp)) {
+                        Text("Two sheets can't have roll $v", color = Warn, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "That sheet ${b.scoreText(b.points(other))}, this one ${b.scoreText(b.points(s))}. The same student's sheet scanned twice? " +
+                                "Replace that one with this. Another student's? Pick their roll instead.",
+                            color = Ink, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+                }
                 if (suggestions.isNotEmpty()) {
                     Text("Not scanned yet", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -342,9 +354,12 @@ private fun RollDialog(vm: AppViewModel, b: ExamBundle, s: SheetEntity, close: (
         },
         confirmButton = {
             TextButton(onClick = {
-                if (stu == null) vm.toast("Pick a roll that's on the student list")
-                else { vm.updateSheet(s.copy(roll = v)); vm.toast("This sheet is now ${stu.name}'s"); close() }
-            }) { Text("Save", color = Brand, fontWeight = FontWeight.SemiBold) }
+                when {
+                    stu == null -> vm.toast("Pick a roll that's on the student list")
+                    other != null -> { vm.giveRoll(s, v, other); vm.toast("This sheet is ${stu.name}'s; the other one is deleted"); close() }
+                    else -> { vm.updateSheet(s.copy(roll = v)); vm.toast("This sheet is now ${stu.name}'s"); close() }
+                }
+            }) { Text(if (taken) "Replace that sheet" else "Save", color = if (taken) Warn else Brand, fontWeight = FontWeight.SemiBold) }
         },
         dismissButton = { TextButton(onClick = close) { Text("Cancel", color = Muted) } },
     )

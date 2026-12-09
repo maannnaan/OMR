@@ -8,6 +8,7 @@ import com.omrscanner.app.data.db.StudentEntity
 import com.omrscanner.app.omr.KeyCodec
 import com.omrscanner.app.omr.Mark
 import com.omrscanner.app.omr.MarkCodec
+import com.omrscanner.app.ui.scan.beepPcm
 import com.omrscanner.app.ui.scan.heldWay
 import com.omrscanner.app.ui.scan.twoBubbleChoices
 import org.junit.Assert.assertEquals
@@ -40,6 +41,38 @@ class ScanCheckTest {
         // the teacher said question 5's two answers were meant as B; the sheet shown again still reads two
         val fixed = first.copy(marks = MarkCodec.encode(answers.toMutableList().also { it[4] = Mark(1, fixed = true) }))
         assertEquals(7L, b.copy(sheets = listOf(fixed)).alreadyScanned("001", "101", answers)?.id)
+    }
+
+    /** No two sheets share a roll: one read in full that another sheet has is taken; one with a digit not read never is. */
+    @Test fun aRollAnotherSheetHasIsTaken() {
+        assertEquals(7L, b.rollTaken("001")?.id)
+        assertNull("the sheet itself", b.rollTaken("001", except = 7))
+        assertNull("nobody's yet", b.rollTaken("002"))
+        assertNull("a digit not read", b.copy(sheets = listOf(first.copy(roll = "0?1"))).rollTaken("0?1"))
+        assertNull("no roll on the sheet", b.copy(exam = exam.copy(rollDigits = 0)).rollTaken("001"))
+    }
+
+    /**
+     * A sheet held on the scan screen is kept to check later under the roll typed if it's a student's, else the
+     * one read, and only if no other sheet has it: going back with roll 001 held doesn't save a second 001.
+     */
+    @Test fun aSheetKeptToCheckLaterNeverTakesARollThatsTaken() {
+        assertEquals("002", b.rollToKeep("002", "001"))
+        assertEquals("001", b.rollToKeep("00", "001"))
+        assertEquals("0?2", b.rollToKeep("", "0?2"))
+        assertEquals(7L, b.rollTaken(b.rollToKeep("", "001"))?.id)     // read as 001, which is taken: not kept
+        assertNull(b.rollTaken(b.rollToKeep("003", "001")))             // put right to 003: kept
+    }
+
+    /** The beep: 110 ms, starting and ending at silence (no click), and never as loud as clipping. */
+    @Test fun theBeepIsShortAndClean() {
+        val pcm = beepPcm(44100)
+        assertEquals(4851, pcm.size)
+        assertEquals(0, pcm.first().toInt())
+        assertEquals(0, pcm.last().toInt())
+        val peak = pcm.maxOf { kotlin.math.abs(it.toInt()) }
+        assertTrue("loud enough: $peak", peak > 12000)
+        assertTrue("well short of clipping: $peak", peak < 20000)
     }
 
     @Test fun aRollPutRightIsStillTheSameSheet() {

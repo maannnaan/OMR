@@ -245,8 +245,9 @@ private fun resultCard(b: ExamBundle, s: SheetEntity, marks: List<Mark>): ScanRe
  *
  * Otherwise each sheet read is checked before it's saved. One scanned already (the same roll, set and answers)
  * isn't saved again. One whose roll or set is wrong, or whose roll another sheet has, is held while the teacher
- * still has it in hand: the panel shows what's wrong as they put it right, and offers to replace the earlier
- * scan of the same student.
+ * still has it in hand: the panel shows what's wrong as they put it right. No two sheets share a roll: for one
+ * that's taken, the panel offers to replace the earlier scan (the same student) or to change the roll (another
+ * student), and nothing saves it beside the earlier one. A sheet read with nothing to check beeps.
  */
 @Composable
 fun OmrScanScreen(vm: AppViewModel, nav: NavController, examId: Long, replace: Long? = null) {
@@ -293,8 +294,15 @@ fun OmrScanScreen(vm: AppViewModel, nav: NavController, examId: Long, replace: L
     // a sheet just saved, or one scanned already: the frame over the camera marks it once
     var pulse by remember { mutableStateOf<ScanPulse?>(null) }
     fun mark(kind: ScanPulse.Kind) { pulse = ScanPulse((pulse?.id ?: 0) + 1, kind) }
+    // a beep for a sheet saved with nothing to check: no beep, look at the screen
+    val beep = remember { ScanBeep(ctx) }
+    DisposableEffect(Unit) { onDispose { beep.release() } }
+    fun beepIfOn() { if (vm.settings.scanBeep) beep.play() }
+    // the held sheet's roll field opens with the keyboard: the teacher said it's another student's
+    var typeRoll by remember { mutableStateOf(false) }
 
-    fun save(r: OmrReader.Result, roll: String, set: String, replacing: SheetEntity? = null) {
+    /** Saves sheet [r] under [roll] and [set] ([replacing]: the same student's earlier scan); [clean]: read with nothing to check, so it beeps. */
+    fun save(r: OmrReader.Result, roll: String, set: String, replacing: SheetEntity? = null, clean: Boolean = false) {
         held = null; engine.paused = false
         saving++; engine.busy = true
         vm.saveScan(examId, r, roll, set, replacing) { s ->
@@ -302,24 +310,40 @@ fun OmrScanScreen(vm: AppViewModel, nav: NavController, examId: Long, replace: L
                 recent = recent.filter { it.id != s.id } + s
                 last = resultCard(bundle, s, r.marks).let { if (replacing != null) it.copy(note = "Replaced the earlier scan") else it }
                 mark(ScanPulse.Kind.SAVED)
+                if (clean) beepIfOn()
             }
             saving--; engine.busy = saving > 0
         }
     }
-    // the held sheet saved as it stands, its roll and set as far as they're right: the exam lists it to check
-    fun keepHeld() {
-        val r = held ?: return
+    // the held sheet saved as it stands, its roll and set as far as they're right, for the exam to list it to
+    // check: never under a roll another sheet has. False when it can't be kept so.
+    fun keepHeld(): Boolean {
+        val r = held ?: return true
         val bb = bundle
-        save(r, heldRoll.takeIf { bb.rollOk(it) } ?: r.roll, heldSet.takeIf { bb.setOk(it) } ?: r.set)
+        val roll = bb.rollToKeep(heldRoll, r.roll)
+        if (bb.rollTaken(roll) != null) return false
+        save(r, roll, heldSet.takeIf { bb.setOk(it) } ?: r.set)
+        return true
     }
-    BackHandler(enabled = held != null) { keepHeld() }
-    // saved at once when its roll and set are right and the roll is no other sheet's; otherwise held for the teacher
-    fun take(r: OmrReader.Result) {
+    // going back, or closing the scanner, with a sheet held: kept to check later, or, if its roll is another
+    // sheet's, not saved (two sheets never share a roll), and the teacher is told
+    fun leaveHeld() {
+        val r = held ?: return
+        if (keepHeld()) return
+        val roll = bundle.rollToKeep(heldRoll, r.roll)
+        held = null; engine.paused = false
+        vm.toast("Not saved: roll $roll is scanned already")
+    }
+    BackHandler(enabled = held != null) { leaveHeld() }
+    // saved at once when its roll and set are right and the roll is no other sheet's; otherwise held for the
+    // teacher. [another]: the teacher says it's another student's sheet, so the roll starts empty, to be typed.
+    fun take(r: OmrReader.Result, another: Boolean = false) {
         val bb = bundle
-        if (bb.rollOk(r.roll) && bb.setOk(r.set) && bb.sheetWithRoll(r.roll) == null) save(r, r.roll, r.set)
+        if (!another && bb.rollOk(r.roll) && bb.setOk(r.set) && bb.rollTaken(r.roll) == null) save(r, r.roll, r.set, clean = true)
         else {
-            heldRoll = if (r.roll.all(Char::isDigit)) r.roll else ""
+            heldRoll = if (!another && r.roll.all(Char::isDigit)) r.roll else ""
             heldSet = if (bb.setOk(r.set)) r.set else ""
+            typeRoll = another
             held = r; engine.paused = true; last = null
         }
     }
@@ -328,9 +352,13 @@ fun OmrScanScreen(vm: AppViewModel, nav: NavController, examId: Long, replace: L
         if (replace != null) scope.launch {
             if (old == null || replaced) return@launch   // one read replaces the sheet, then the screen closes
             replaced = true
-            val saved = vm.rescan(old, r)
+            // the roll as read now, unless another sheet has it: then the sheet keeps the roll it had
+            val bb0 = bundle
+            val roll = if (r.roll == old.rollRead || bb0.rollTaken(r.roll, except = old.id) != null) old.roll else r.roll
+            val saved = vm.rescan(old, r, roll)
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             mark(ScanPulse.Kind.SAVED)
+            beepIfOn()
             val bb = bundle
             val score = bb.scoreText(bb.points(r.marks, bb.key(saved.setCode)))
             vm.toast(if (bb.waiting(saved)) "Scanned again: marked once the answer key is in" else "Scanned again: $score")
@@ -341,12 +369,14 @@ fun OmrScanScreen(vm: AppViewModel, nav: NavController, examId: Long, replace: L
         } else if (held == null) {
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             val bb = bundle
-            // the same roll, set and answers: shown again, not saved again. Two students' sheets can only look
-            // like this without a roll to tell them apart (both full marks, say), so the card offers to save it
+            // the same roll, set and answers: shown again, not saved again. Two students' sheets look like this
+            // only when one has another's roll filled in, or there's no roll to tell them apart (both full marks,
+            // say): the card offers to type the right roll, or with no roll, to save it
             val again = bb.alreadyScanned(r.roll, r.set, r.marks)
             skipped = again?.let { r }
             if (again != null) {
-                last = resultCard(bb, again, bb.marks(again)).copy(flag = "Scanned already · not saved again", action = "Save anyway")
+                val action = if (bb.exam.rollDigits > 0) "It's another student's" else "Save anyway"
+                last = resultCard(bb, again, bb.marks(again)).copy(flag = "Scanned already · not saved again", action = action)
                 mark(ScanPulse.Kind.AGAIN)
             } else take(r)
         }
@@ -396,11 +426,11 @@ fun OmrScanScreen(vm: AppViewModel, nav: NavController, examId: Long, replace: L
         },
         status = engine.status, phase = engine.phase, corners = engine.corners, frame = engine.frame,
         result = last, sheetFound = engine.corners != null, progress = engine.progress, pulse = pulse,
-        onClose = { keepHeld(); nav.popBackStack() },
+        onClose = { leaveHeld(); nav.popBackStack() },
         onShutter = { engine.captureRequested = true },
         guide = SheetLayout(b.layout).frameAspect,
         turn = turn,
-        onResultAction = { skipped?.let { r -> skipped = null; last = null; take(r) } },
+        onResultAction = { skipped?.let { r -> skipped = null; last = null; take(r, another = bundle.exam.rollDigits > 0) } },
         check = held?.let { r ->
             {
                 SheetCheckPanel(
@@ -409,6 +439,7 @@ fun OmrScanScreen(vm: AppViewModel, nav: NavController, examId: Long, replace: L
                     onReplace = { earlier -> save(r, heldRoll, heldSet, replacing = earlier) },
                     onLater = { keepHeld() },
                     onDiscard = { held = null; engine.paused = false },
+                    typeRoll = typeRoll,
                 )
             }
         },
