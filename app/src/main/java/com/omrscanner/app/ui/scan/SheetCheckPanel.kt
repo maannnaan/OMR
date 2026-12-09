@@ -210,7 +210,7 @@ fun SheetCheckPanel(
                     items(choices) { st ->
                         // a student on the class list with their name; any other roll by its number alone
                         val listed = b.students.any { it.roll == st.roll }
-                        Chip(if (listed) "${st.roll} · ${st.name.substringBefore(' ')}" else st.roll, roll == st.roll, { onRoll(st.roll) })
+                        Chip(if (listed && st.name.isNotBlank()) "${st.roll} · ${st.name.trim().substringBefore(' ')}" else st.roll, roll == st.roll, { onRoll(st.roll) })
                     }
                 }
             }

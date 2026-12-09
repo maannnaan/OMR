@@ -15,12 +15,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CloudDownload
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DocumentScanner
 import androidx.compose.material.icons.outlined.EditNote
@@ -44,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -52,8 +55,12 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.omrscanner.app.data.ExamBundle
+import com.omrscanner.app.data.ExamChoices
+import com.omrscanner.app.data.StudentLines
+import com.omrscanner.app.data.ordinal
 import com.omrscanner.app.data.db.ExamEntity
 import com.omrscanner.app.data.db.SheetEntity
+import com.omrscanner.app.data.db.StudentEntity
 import com.omrscanner.app.data.pythagoras.ResultSync
 import com.omrscanner.app.data.pythagoras.host
 import com.omrscanner.app.omr.Layout
@@ -254,46 +261,57 @@ fun NewExamContent(signedIn: Boolean, onBack: () -> Unit, onPythagoras: () -> Un
 
 @Composable
 fun MakeExamScreen(vm: AppViewModel, nav: NavController) {
+    val bundles by vm.bundles.collectAsStateWithLifecycle()
+    val classes = remember(bundles) { StudentLines.classLists(bundles) }
     MakeExamContent(
         school = vm.settings.schoolName,
         onBack = { nav.popBackStack() },
-        onCreate = { title, questions, options, labels, students, sets ->
-            vm.createExam(title, questions, options, labels, students, sets) { id -> nav.popBackStack(Routes.HOME, false); nav.navigate(Routes.exam(id)) }
+        onCreate = { title, questions, options, labels, students, sets, copyFrom ->
+            vm.createExam(title, questions, options, labels, students, sets, copyFrom) { id -> nav.popBackStack(Routes.HOME, false); nav.navigate(Routes.exam(id)) }
         },
+        start = vm.settings.lastExam,
+        classes = classes,
     )
 }
 
 /**
  * An exam made on the phone, and with it its OMR sheet: its name; how many questions, how many choices each
- * and their letters; how many students and sets. The sheet's picture follows every choice. [preview] draws it
+ * and their letters; how many sets; its students, a new class or (from [classes]) the same as an earlier exam's.
+ * It starts from [start], the last exam's choices. The sheet's picture follows every choice. [preview] draws it
  * (in the background in the app; at once in the screen-picture tests).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MakeExamContent(
     school: String, onBack: () -> Unit,
-    onCreate: (title: String, questions: Int, options: Int, labels: String, students: Int, sets: Int) -> Unit,
+    onCreate: (title: String, questions: Int, options: Int, labels: String, students: Int, sets: Int, copyFrom: List<StudentEntity>?) -> Unit,
     preview: @Composable (Layout) -> ImageBitmap? = { rememberSheetPreview(it, 700) },
+    start: ExamChoices = ExamChoices(),
+    classes: List<StudentLines.ClassList> = emptyList(),
 ) {
     var title by rememberSaveable { mutableStateOf("") }
-    var questions by rememberSaveable { mutableStateOf("30") }
-    var options by rememberSaveable { mutableIntStateOf(4) }
-    var letters by rememberSaveable { mutableStateOf("ABC") }
-    var students by rememberSaveable { mutableStateOf("30") }
-    var sets by rememberSaveable { mutableStateOf("1") }
+    var questions by rememberSaveable { mutableStateOf("${start.questions}") }
+    var options by rememberSaveable { mutableIntStateOf(start.options) }
+    var letters by rememberSaveable { mutableStateOf(start.letters) }
+    var students by rememberSaveable { mutableStateOf("${start.students}") }
+    var sets by rememberSaveable { mutableStateOf("${start.sets}") }
+    // an earlier exam whose class takes this one too: its students, rolls and names; null for a new class
+    var classOf by rememberSaveable { mutableStateOf<Long?>(null) }
     var tried by rememberSaveable { mutableStateOf(false) }
     val q = questions.toIntOrNull()
     val s = students.toIntOrNull()
     val n = sets.toIntOrNull()
-    // the sheet these choices make (with a stand-in number while one is being typed)
-    val layout = ExamEntity.draft(title.trim(), (q ?: 30).coerceIn(1, 100), options, letters, (s ?: 30).coerceIn(1, 999), (n ?: 1).coerceIn(1, MAX_SETS), school).layout()
+    val same = classes.firstOrNull { it.examId == classOf }
+    // the sheet these choices make (with a stand-in number while one is being typed); a class's own rolls set its roll's digits
+    val draft = ExamEntity.draft(title.trim(), (q ?: 30).coerceIn(1, 100), options, letters, (s ?: 30).coerceIn(1, 999), (n ?: 1).coerceIn(1, MAX_SETS), school)
+    val layout = (if (same != null) draft.copy(rollDigits = StudentLines.copyOf(same.students).first) else draft).layout()
     val titleError = if (tried && title.isBlank()) "Give the exam a name" else null
     val qError = when {
         q == null || q !in 1..100 -> "From 1 to 100"
         !SheetLayout.fits(layout) -> "At most ${SheetLayout.maxQuestions(layout)} fit on one sheet with ${plural(options, "choice")} each"
         else -> null
     }
-    val sError = if (s == null || s !in 1..999) "From 1 to 999" else null
+    val sError = if (same == null && (s == null || s !in 1..999)) "From 1 to 999" else null
     // set codes are 3 digits, 101 upwards, so there's room for 899 sets
     val setsError = if (n == null || n !in 1..MAX_SETS) "From 1 to $MAX_SETS" else null
 
@@ -302,7 +320,9 @@ fun MakeExamContent(
         bottom = {
             PrimaryButton("Create exam", {
                 tried = true
-                if (title.isNotBlank() && qError == null && sError == null && setsError == null) onCreate(title.trim(), q!!, options, letters, s!!, n!!)
+                if (title.isNotBlank() && qError == null && sError == null && setsError == null) {
+                    onCreate(title.trim(), q!!, options, letters, same?.students?.size ?: s!!, n!!, same?.students)
+                }
             })
         },
     ) {
@@ -344,12 +364,24 @@ fun MakeExamContent(
         }
 
         item { SectionTitle("Students") }
+        // a class taking another exam: its students, rolls and names, come with one tap
+        if (classes.isNotEmpty()) item {
+            FormLabel("A new class, or the same students as an earlier exam")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Chip("New class", same == null, { classOf = null })
+                classes.forEach { c -> Chip(c.label, classOf == c.examId, { classOf = c.examId }) }
+            }
+        }
         item {
-            Field(
-                students, { students = it }, "How many students", number = true,
-                error = if (tried || students.isNotEmpty()) sError else null,
-                hint = "Their rolls are 1, 2, 3… You can add their names later.",
-            )
+            if (same == null) {
+                Field(
+                    students, { students = it }, "How many students", number = true,
+                    error = if (tried || students.isNotEmpty()) sError else null,
+                    hint = "Their rolls are 1, 2, 3… You can add their names, or your school's own rolls, later.",
+                )
+            } else {
+                Hint("The same ${plural(same.students.size, "student")} as ${same.exam}, with their rolls and names. You can still change them after.")
+            }
         }
 
         item { SectionTitle("Your OMR sheet") }
@@ -387,6 +419,8 @@ fun ExamScreen(vm: AppViewModel, nav: NavController, id: Long) {
         onSheet = { nav.navigate(Routes.review(id, it)) },
         onAnalysis = { nav.navigate(Routes.analysis(id)) },
         onResults = { nav.navigate(Routes.results(id)) },
+        byPosition = vm.settings.resultByPosition,
+        onOrder = { vm.settings.resultByPosition = it },
         onShare = { vm.shareResults(b) },
         onUpload = {
             if (!uploading) {
@@ -434,6 +468,7 @@ fun ExamContent(
     onSheet: (Long) -> Unit, onAnalysis: () -> Unit, onShare: () -> Unit, onUpload: () -> Unit, onSignIn: () -> Unit,
     fetching: Boolean = false, onGetAnswers: () -> Unit = onKey, sending: ResultSync.State? = null,
     publishing: Boolean = false, onPublish: () -> Unit = {}, onResults: () -> Unit = {},
+    byPosition: Boolean = false, onOrder: (Boolean) -> Unit = {},
 ) {
     var showMissing by rememberSaveable { mutableStateOf(false) }
     val toCheck = b.sheets.sortedBy { it.scannedAt }.firstOrNull { b.needsCheck(it) }
@@ -487,7 +522,7 @@ fun ExamContent(
                 )
             }
             if (b.pointsList.isNotEmpty()) item { SummaryCard(b, onResults, onAnalysis) }
-            item { ResultsCard(b, onSheet) }
+            item { ResultsCard(b, byPosition, onOrder, onSheet) }
             if (b.unmatched.isNotEmpty()) item { NotScannedCard(b, showMissing) { showMissing = !showMissing } }
         }
     }
@@ -635,19 +670,39 @@ fun Stat(value: String, label: String, modifier: Modifier = Modifier) {
     }
 }
 
+/**
+ * Every scanned sheet, the ones that need a look first; then [byPosition], highest marks first with each one's
+ * place (equal marks share one, as on the result sheet), else by roll. Each row has a slim bar of its marks.
+ */
 @Composable
-private fun ResultsCard(b: ExamBundle, onSheet: (Long) -> Unit) {
-    val rows = remember(b) { b.sheets.sortedWith(compareByDescending<SheetEntity> { b.needsCheck(it) }.thenBy { it.roll }) }
-    AppCard {
-        rows.forEachIndexed { i, s ->
-            if (i > 0) RowDivider()
-            ResultRow(b, s) { onSheet(s.id) }
+private fun ResultsCard(b: ExamBundle, byPosition: Boolean, onOrder: (Boolean) -> Unit, onSheet: (Long) -> Unit) {
+    // places mean something once two sheets are marked
+    val ranks = b.positions.size > 1
+    val ranked = byPosition && ranks
+    val rows = remember(b, ranked) {
+        // rolls in number order; one not read in full ("02?") after them
+        val byRoll = compareBy<SheetEntity>({ it.roll.toIntOrNull() ?: Int.MAX_VALUE }, { it.roll })
+        val order = compareByDescending<SheetEntity> { b.needsCheck(it) }
+        b.sheets.sortedWith(if (ranked) order.thenBy { b.positions[it.id] ?: Int.MAX_VALUE }.then(byRoll) else order.then(byRoll))
+    }
+    Column {
+        if (ranks) Row(Modifier.padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Chip("By roll", !byPosition, { onOrder(false) }, Modifier.weight(1f))
+            Chip("By position", byPosition, { onOrder(true) }, Modifier.weight(1f))
+        }
+        AppCard {
+            rows.forEachIndexed { i, s ->
+                if (i > 0) RowDivider()
+                // a sheet to check has no place yet: its marks may change
+                ResultRow(b, s, place = if (ranked && !b.needsCheck(s)) b.positions[s.id] else null) { onSheet(s.id) }
+            }
         }
     }
 }
 
+/** One sheet in the results: whose it is, anything to check, and its marks with a bar; [place]: its position, when shown. */
 @Composable
-private fun ResultRow(b: ExamBundle, s: SheetEntity, onClick: () -> Unit) {
+private fun ResultRow(b: ExamBundle, s: SheetEntity, place: Int?, onClick: () -> Unit) {
     val known = b.student(s.roll) != null
     val name = b.nameOf(s)
     // without a class list the name is the roll already, so the line under it needn't say it again
@@ -656,14 +711,33 @@ private fun ResultRow(b: ExamBundle, s: SheetEntity, onClick: () -> Unit) {
         Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (place != null) Text(ordinal(place), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = if (place <= 3) Brand else Muted, modifier = Modifier.width(46.dp))
         Column(Modifier.weight(1f)) {
             Text(name, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = if (known) Ink else Warn, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (detail.isNotEmpty()) Text(detail, fontSize = 14.sp, color = Muted)
         }
         if (b.needsCheck(s)) Pill(b.flagText(s), Tone.WARN, Modifier.padding(horizontal = 8.dp))
         if (b.waiting(s)) Pill("No key yet", Tone.NEUTRAL, Modifier.padding(start = 8.dp))
-        else Text(b.scoreText(s), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+        else Column(horizontalAlignment = Alignment.End) {
+            Text(b.scoreText(s), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+            b.points(s)?.let { ScoreBar(b.percentOf(it)) }
+        }
     }
+}
+
+/** A slim bar of a sheet's marks, [percent] of full marks. */
+@Composable
+private fun ScoreBar(percent: Double) {
+    Box(Modifier.padding(top = 6.dp).width(56.dp).height(5.dp).clip(RoundedCornerShape(3.dp)).background(InsetBg)) {
+        Box(Modifier.fillMaxHeight().fillMaxWidth((percent / 100).toFloat().coerceIn(0f, 1f)).background(markColor(percent)))
+    }
+}
+
+/** The colour of a mark, as Question analysis has them: red under 40% of full marks, amber under 60%, green from there. */
+fun markColor(percent: Double): Color = when {
+    percent < 40 -> Bad
+    percent < 60 -> Warn
+    else -> Brand
 }
 
 @Composable
@@ -677,7 +751,7 @@ private fun NotScannedCard(b: ExamBundle, open: Boolean, onToggle: () -> Unit) {
         if (open) b.unmatched.forEach { st ->
             RowDivider()
             Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(st.name, fontSize = 15.sp, color = Ink, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(st.name.ifBlank { "Roll ${st.roll}" }, fontSize = 15.sp, color = Ink, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("Roll ${st.roll}", fontSize = 14.sp, color = Muted)
             }
         }
@@ -782,18 +856,95 @@ fun StudentsScreen(vm: AppViewModel, nav: NavController, id: Long) {
         }
         return
     }
-    var text by rememberSaveable(b.exam.id) { mutableStateOf(b.students.joinToString("\n") { it.name }) }
-    val names = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+    val all by vm.bundles.collectAsStateWithLifecycle()
+    val classes = remember(all, b.exam.id) { StudentLines.classLists(all, except = b.exam.id) }
+    StudentsContent(
+        b, classes, onBack = { nav.popBackStack() },
+        onSave = { vm.setStudents(b, it); nav.popBackStack() },
+        onProblem = vm::toast,
+        onRollDigits = { vm.updateExam(b.exam.copy(rollDigits = it)) },
+    )
+}
+
+/** The longest roll a sheet has room for. */
+private const val MOST_ROLL_DIGITS = 8
+
+/**
+ * The class list of an exam made here, as text: one student per line, the roll first when the school has its
+ * own. The line under it says what it understood, or what's wrong. [start]: the text to begin with, else the list.
+ */
+@Composable
+fun StudentsContent(
+    b: ExamBundle, classes: List<StudentLines.ClassList>, onBack: () -> Unit,
+    onSave: (List<Pair<String, String>>) -> Unit, onProblem: (String) -> Unit, onRollDigits: (Int) -> Unit,
+    start: String? = null,
+) {
+    var text by rememberSaveable(b.exam.id) { mutableStateOf(start ?: StudentLines.format(b.students)) }
+    var copying by remember { mutableStateOf(false) }
+    val digits = b.exam.rollDigits
+    val parsed = remember(text, digits) { StudentLines.parse(text, digits) }
+    val locked = b.sheets.isNotEmpty()
+    // a roll longer than the sheet's, which the sheet could take instead while nothing is scanned
+    val wider = (parsed.problem as? StudentLines.Problem.TooLong)?.roll?.length
+        ?.takeIf { n -> digits > 0 && !locked && n <= MOST_ROLL_DIGITS && SheetLayout.fits(b.exam.copy(rollDigits = n).layout()) }
+    val problem = parsed.problem?.text(b.exam, locked)
     Screen(
-        title = "Students", subtitle = plural(names.size, "student"), onBack = { nav.popBackStack() },
+        title = "Students", subtitle = plural(parsed.students.size, "student"), onBack = onBack,
         bottom = {
             PrimaryButton("Save", {
-                if (names.isEmpty()) vm.toast("Add at least one student") else { vm.setStudents(b, names); nav.popBackStack() }
+                when {
+                    parsed.students.isEmpty() -> onProblem("Add at least one student")
+                    problem != null -> onProblem(problem)
+                    else -> onSave(parsed.students)
+                }
             })
         },
     ) {
-        item { Hint("One name per line, in roll order: the first line is roll 1, the next is roll 2, and so on.") }
-        item { Field(text, { text = it }, "Names", singleLine = false, minHeight = 320.dp) }
-        if (b.sheets.isNotEmpty()) item { Banner("Sheets already scanned keep the roll they were read with.", Tone.WARN) }
+        item {
+            Hint(
+                "One student per line. Start the line with the student's roll if your school has its own, as in " +
+                    "“105 Rahim Uddin”; a line with just a name takes the next roll. A list pasted from Excel works too.",
+            )
+        }
+        item { Field(text, { text = it }, "Class list", singleLine = false, minHeight = 320.dp, error = problem, hint = parsed.summary()) }
+        if (wider != null) item {
+            Banner("The sheet's roll can have ${plural(wider, "digit")} instead. Sheets printed before that need printing again.", Tone.WARN, "Change") { onRollDigits(wider) }
+        }
+        if (classes.isNotEmpty()) item { SecondaryButton("Copy from another exam", { copying = true }, Modifier.fillMaxWidth(), icon = Icons.Outlined.ContentCopy) }
+        if (locked) item { Banner("Sheets already scanned keep the roll they were read with.", Tone.WARN) }
+    }
+    if (copying) {
+        ChoiceDialog(
+            "Copy a class list", classes.map { it.examId to it.detail }, null,
+            { id -> classes.firstOrNull { it.examId == id }?.let { text = StudentLines.format(it.students) } },
+            { copying = false },
+            note = "Its rolls and names take the place of the list here. Nothing changes until you save.",
+        )
+    }
+}
+
+/** What a class list holds, for the line under it: "28 students · rolls 101 to 128". */
+internal fun StudentLines.Parsed.summary(): String {
+    val rolls = students.map { it.first }.sortedWith(compareBy({ it.length }, { it }))
+    return when (rolls.size) {
+        0 -> "No students yet"
+        1 -> "1 student · roll ${rolls[0]}"
+        else -> "${plural(rolls.size, "student")} · rolls ${rolls.first()} to ${rolls.last()}"
+    }
+}
+
+/** What's wrong with a class list for [exam]'s sheet, in a sentence; [locked]: sheets are scanned, so its roll can't change. */
+internal fun StudentLines.Problem.text(exam: ExamEntity, locked: Boolean): String = when (this) {
+    is StudentLines.Problem.Twice -> "Roll $roll is on two lines."
+    is StudentLines.Problem.TooLong -> {
+        val has = "Roll $roll has ${plural(roll.length, "digit")}"
+        when {
+            digits == 0 -> "Roll $roll is too long for a roll."
+            roll.length > MOST_ROLL_DIGITS -> "$has; a roll on the sheet has $MOST_ROLL_DIGITS at most."
+            locked -> "$has, but the sheet's roll has $digits, and that can't change now that sheets are scanned."
+            !SheetLayout.fits(exam.copy(rollDigits = roll.length).layout()) ->
+                "$has, but the sheet's roll has $digits, and a longer roll doesn't fit on one sheet with ${plural(exam.questions, "question")}."
+            else -> "$has, but the sheet's roll has $digits."
+        }
     }
 }

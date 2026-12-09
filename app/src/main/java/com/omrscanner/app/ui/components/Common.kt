@@ -302,7 +302,7 @@ fun Chip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifie
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .heightIn(min = 44.dp).padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(text, color = if (selected) Brand else Ink, fontSize = 15.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1) }
+    ) { Text(text, color = if (selected) Brand else Ink, fontSize = 15.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
 }
 
 /** A short label with a tinted background, e.g. "Check". */

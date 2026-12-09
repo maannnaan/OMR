@@ -89,8 +89,10 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.NavController
 import com.omrscanner.app.data.ExamBundle
+import com.omrscanner.app.data.db.AnswerKeyEntity
 import com.omrscanner.app.data.db.SheetEntity
 import com.omrscanner.app.omr.Grading
+import com.omrscanner.app.omr.KeyCodec
 import com.omrscanner.app.omr.Layout
 import com.omrscanner.app.omr.Mark
 import com.omrscanner.app.omr.OmrDetector
@@ -131,6 +133,8 @@ private class ScanEngine {
     @Volatile var paused = false
     /** A sheet is being saved: none is read till it is in. */
     @Volatile var busy = false
+    /** The sheet in view is to be read again, without first leaving the frame. */
+    @Volatile var readAgain = false
     var onRead: (OmrReader.Result) -> Unit = {}
     /** A sheet refused as printed for another layout, with the layout its code says (called on the main thread). */
     var onOtherLayout: (SheetCode.Read) -> Unit = {}
@@ -159,6 +163,7 @@ private class ScanEngine {
     fun analyze(img: ImageProxy) {
         try {
             val lay = layout ?: return
+            if (readAgain) { readAgain = false; waitForRemoval = false; refused = null; steady = 0 }
             val gray = img.toUprightGray()
             val det = OmrDetector.detect(gray)
             val steep = det != null && det.tilt > maxTilt
@@ -263,9 +268,12 @@ private fun resultCard(b: ExamBundle, s: SheetEntity, marks: List<Mark>): ScanRe
  * nothing saves it beside the earlier one. The whole screen says how a sheet went: a flash of emerald, saved;
  * violet, the same sheet scanned again; red, something to put right below. Each sounds different, too: one
  * beep, two beeps, a falling tone.
+ *
+ * With [key], it reads a sheet the teacher filled in with the right answers as the answer key: the card says what
+ * it read and which set it's for, and nothing is saved as a student's sheet.
  */
 @Composable
-fun OmrScanScreen(vm: AppViewModel, nav: NavController, examId: Long, replace: Long? = null) {
+fun OmrScanScreen(vm: AppViewModel, nav: NavController, examId: Long, replace: Long? = null, key: Boolean = false) {
     val stored = rememberBundle(vm, examId) ?: return
     // sheets saved here: the exam's list has them a moment later, and the same sheet shown again in that moment is still known
     var recent by remember { mutableStateOf<List<SheetEntity>>(emptyList()) }
@@ -309,7 +317,10 @@ fun OmrScanScreen(vm: AppViewModel, nav: NavController, examId: Long, replace: L
     var skipped by remember { mutableStateOf<OmrReader.Result?>(null) }
     // sheets being saved: nothing more is read until they're in, so the same sheet shown again meanwhile is known
     var saving by remember { mutableIntStateOf(0) }
-    engine.paused = held != null
+    // a key sheet read, held for the teacher, and the set it's for (at first, the one read)
+    var keyRead by remember { mutableStateOf<KeyRead?>(null) }
+    var keySet by remember { mutableStateOf<String?>(null) }
+    engine.paused = held != null || keyRead != null
     engine.busy = saving > 0
     // a sheet just read: the frame over the camera marks it once with a sign, a tick (saved), a round arrow (scanned
     // already) or a cross (something to put right)
@@ -407,8 +418,46 @@ fun OmrScanScreen(vm: AppViewModel, nav: NavController, examId: Long, replace: L
         }
     }
 
+    // the key sheet read, used as set [set]'s answers: the tick, then back to the key, on that set, when it has gaps
+    // to tap in or every set has answers now; otherwise on to the next set's sheet
+    fun useKey(kr: KeyRead, set: String) {
+        val bb = bundle
+        vm.saveKey(examId, set, kr.answers, source = KEY_SCANNED)
+        keyRead = null; engine.paused = false
+        mark(ScanPulse.Kind.SAVED)
+        sound(ScanSound.SAVED)
+        // sheets scanned before the key, marked by it now
+        val after = bb.copy(keyRows = bb.keyRows.filter { it.setCode != set } + AnswerKeyEntity(examId, set, KeyCodec.encode(kr.answers), KEY_SCANNED))
+        val marked = bb.sheets.count { bb.waiting(it) && !after.waiting(it) }
+        if (marked > 0) vm.toast("${plural(marked, "sheet")} marked with the new key")
+        // the answer key screen shows this set when the scanner closes
+        nav.previousBackStackEntry?.savedStateHandle?.set(KEY_SET, set)
+        val done = if (bb.exam.setCode) "Set $set's answers are in" else "The answers are in"
+        val more = bb.exam.setCode && bb.sets.any { s -> s != set && bb.key(s)?.none { it >= 0 } != false }
+        if (kr.count < bb.n || !more) {
+            verdict(ScanPhase.READ, done)
+            scope.launch {
+                val here = nav.currentBackStackEntry
+                delay(700)
+                if (nav.currentBackStackEntry == here) nav.popBackStack()
+            }
+        } else verdict(ScanPhase.READ, "$done · put the next set's sheet")
+    }
+    // the key sheet read again, still in view or another put in its place
+    fun keyAgain() {
+        keyRead = null; engine.paused = false; engine.readAgain = true
+        verdict(ScanPhase.LOOKING, ScanEngine.LOOKING)
+    }
+
     engine.onRead = { r ->
-        if (replace != null) scope.launch {
+        if (key) {
+            if (keyRead == null) {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                val kr = keyFromRead(bundle, SheetRead.of(r))
+                keyRead = kr; keySet = kr.set; engine.paused = true
+                verdict(ScanPhase.FOUND, "Check the key below")
+            }
+        } else if (replace != null) scope.launch {
             if (old == null || replaced) return@launch   // one read replaces the sheet, then the screen closes
             replaced = true
             // the roll and set as read now; but read as before, they stay as the teacher may have put them right, and
@@ -487,12 +536,20 @@ fun OmrScanScreen(vm: AppViewModel, nav: NavController, examId: Long, replace: L
     }
 
     ScanOverlay(
-        title = if (old != null) "Scan again: ${b.nameOf(old)}" else b.exam.title,
+        title = when {
+            key -> "Scan the answer key"
+            old != null -> "Scan again: ${b.nameOf(old)}"
+            else -> b.exam.title
+        },
         // on a Pythagoras exam, how many of them are on the website already: they go up by themselves
-        count = if (old != null) "Its new reading replaces the old one" else b.scannedText() + when {
-            b.noKey -> " · no answer key yet"
-            b.fromPythagoras -> " · ${b.uploadedCount} on Pythagoras"
-            else -> ""
+        count = when {
+            key -> keyCount(b)
+            old != null -> "Its new reading replaces the old one"
+            else -> b.scannedText() + when {
+                b.noKey -> " · no answer key yet"
+                b.fromPythagoras -> " · ${b.uploadedCount} on Pythagoras"
+                else -> ""
+            }
         },
         status = engine.status, phase = engine.phase, corners = engine.corners, frame = engine.frame,
         result = last, sheetFound = engine.corners != null, progress = engine.progress, pulse = pulse,
@@ -501,7 +558,9 @@ fun OmrScanScreen(vm: AppViewModel, nav: NavController, examId: Long, replace: L
         guide = SheetLayout(b.layout).frameAspect,
         turn = turn,
         onResultAction = { skipped?.let { r -> skipped = null; last = null; take(r, another = bundle.exam.rollDigits > 0) } },
-        check = held?.let { r ->
+        check = if (key) keyRead?.let { kr ->
+            { KeyCard(b, kr, keySet, onSet = { keySet = it }, onUse = { keySet?.let { useKey(kr, it) } }, onAgain = { keyAgain() }) }
+        } else held?.let { r ->
             {
                 // a question left with two answers ("Neither") leaves the sheet checked here, so it isn't listed to check
                 val checked = heldPicks.containsValue(NEITHER)

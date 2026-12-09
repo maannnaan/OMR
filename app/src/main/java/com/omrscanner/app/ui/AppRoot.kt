@@ -66,6 +66,8 @@ object Routes {
     fun scan(id: Long) = "exam/$id/scan"
     /** The scanner for one sheet again: its next read replaces [sheet]'s. */
     fun rescan(id: Long, sheet: Long) = "exam/$id/scan?replace=$sheet"
+    /** The scanner for a sheet filled in with the right answers: it's read as the answer key. */
+    fun scanKey(id: Long) = "exam/$id/scan?key=true"
     fun review(id: Long, sheet: Long) = "exam/$id/review/$sheet"
     fun examSettings(id: Long) = "exam/$id/settings"
     fun students(id: Long) = "exam/$id/students"
@@ -104,13 +106,23 @@ private fun AppNav(vm: AppViewModel, nav: NavHostController) {
             PythagorasScreen(vm, nav, it.arguments!!.getLong("into").takeIf { id -> id >= 0 })
         }
         exam("") { ExamScreen(vm, nav, it) }
-        exam("/key") { AnswerKeyScreen(vm, nav, it) }
+        // the key scanner hands back the set it filled, to show
+        composable("exam/{id}/key", listOf(navArgument("id") { type = NavType.LongType })) {
+            AnswerKeyScreen(vm, nav, it.arguments!!.getLong("id"), it.savedStateHandle)
+        }
         exam("/key/bank") { BankScreen(vm, nav, it) }
         exam("/print") { PrintScreen(vm, nav, it) }
         composable(
-            "exam/{id}/scan?replace={replace}",
-            listOf(navArgument("id") { type = NavType.LongType }, navArgument("replace") { type = NavType.LongType; defaultValue = -1L }),
-        ) { OmrScanScreen(vm, nav, it.arguments!!.getLong("id"), it.arguments!!.getLong("replace").takeIf { r -> r >= 0 }) }
+            "exam/{id}/scan?replace={replace}&key={key}",
+            listOf(
+                navArgument("id") { type = NavType.LongType },
+                navArgument("replace") { type = NavType.LongType; defaultValue = -1L },
+                navArgument("key") { type = NavType.BoolType; defaultValue = false },
+            ),
+        ) {
+            val args = it.arguments!!
+            OmrScanScreen(vm, nav, args.getLong("id"), args.getLong("replace").takeIf { r -> r >= 0 }, key = args.getBoolean("key"))
+        }
         exam("/settings") { ExamSettingsScreen(vm, nav, it) }
         exam("/students") { StudentsScreen(vm, nav, it) }
         exam("/analysis") { AnalysisScreen(vm, nav, it) }

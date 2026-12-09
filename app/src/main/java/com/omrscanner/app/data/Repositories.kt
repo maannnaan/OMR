@@ -43,19 +43,22 @@ class ExamRepository(private val db: AppDatabase, private val files: FileStore) 
         }
     }
 
-    /** A new exam with its students, and an empty key for each of [sets] (or the one key, without set codes). */
-    suspend fun create(exam: ExamEntity, names: List<String>, sets: List<String> = emptyList()): Long {
+    /**
+     * A new exam with its [students] (roll and name, the rolls written as its sheet has them), and an empty key
+     * for each of [sets] (or the one key, without set codes).
+     */
+    suspend fun create(exam: ExamEntity, students: List<Pair<String, String>>, sets: List<String> = emptyList()): Long {
         val id = dao.insertExam(exam)
-        setStudents(id, exam.rollDigits, names)
+        setStudents(id, students)
         val blank = KeyCodec.encode(KeyCodec.blank(exam.questions))
         dao.upsertKeys(if (exam.setCode) sets.map { AnswerKeyEntity(id, it, blank) } else listOf(AnswerKeyEntity(id, NO_SET, blank)))
         return id
     }
 
-    suspend fun setStudents(examId: Long, rollDigits: Int, names: List<String>) {
+    /** The exam's class list, [students] (roll and name) in their order, in place of the one it had. */
+    suspend fun setStudents(examId: Long, students: List<Pair<String, String>>) = db.withTransaction {
         dao.clearStudents(examId)
-        val width = maxOf(rollDigits, names.size.toString().length, 1)
-        dao.insertStudents(names.mapIndexed { i, n -> StudentEntity(examId = examId, roll = (i + 1).toString().padStart(width, '0'), name = n.ifBlank { "Student ${i + 1}" }) })
+        dao.insertStudents(students.map { (roll, name) -> StudentEntity(examId = examId, roll = roll, name = name.trim()) })
     }
 
     /** Saves layout changes; keys are resized when the question / option count changes. */

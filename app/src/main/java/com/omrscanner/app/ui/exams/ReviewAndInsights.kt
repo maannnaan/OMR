@@ -204,17 +204,16 @@ fun ReviewContent(
         item {
             AppCard(padding = 16.dp) {
                 Row(verticalAlignment = Alignment.Top) {
-                    Column(Modifier.weight(1f)) {
-                        Text(b.nameOf(s), fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = if (known) Ink else Warn, maxLines = 2)
-                        FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (b.exam.rollDigits > 0) EditChip("Roll ${s.roll}", issue == IdIssue.ROLL_MISSING || issue == IdIssue.ROLL_DUP, onFixRoll)
-                            if (b.exam.setCode) EditChip("Set ${s.setCode}", issue == IdIssue.SET, onFixSet)
-                        }
-                    }
+                    Text(b.nameOf(s), fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = if (known) Ink else Warn, maxLines = 2, modifier = Modifier.weight(1f))
                     Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(start = 12.dp)) {
                         Text(b.scoreText(points), fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Ink)
                         Text(points?.let { "${b.percentOf(it).toInt()}%" } ?: "Not marked", fontSize = 14.sp, color = Muted)
                     }
+                }
+                // the roll and the set side by side, the whole card wide
+                FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (b.exam.rollDigits > 0) EditChip("Roll ${s.roll}", issue == IdIssue.ROLL_MISSING || issue == IdIssue.ROLL_DUP, onFixRoll)
+                    if (b.exam.setCode) EditChip("Set ${s.setCode}", issue == IdIssue.SET, onFixSet)
                 }
             }
         }
@@ -320,7 +319,7 @@ private fun RollDialog(vm: AppViewModel, b: ExamBundle, s: SheetEntity, close: (
     val made = if (cand.size <= 4) cand else cand.filter { listed(it) }
     val suggestions = (made.mapNotNull { b.student(it) } + b.unmatched).distinctBy { it.roll }.take(12)
     val stu = b.student(v)
-    val who = stu?.let { if (listed(it.roll)) it.name else "roll ${it.roll}" }
+    val who = stu?.let { if (listed(it.roll) && it.name.isNotBlank()) it.name else "roll ${it.roll}" }
     // no two sheets share a roll: one that's another sheet's can only be given by replacing that sheet
     val other = if (stu != null) b.rollTaken(v, except = s.id) else null
     val taken = other != null
@@ -339,7 +338,7 @@ private fun RollDialog(vm: AppViewModel, b: ExamBundle, s: SheetEntity, close: (
                     colors = fieldColors(), shape = RoundedCornerShape(12.dp), modifier = Modifier.padding(top = 12.dp).fillMaxWidth(),
                 )
                 Text(
-                    when { v.length < digits -> "Enter $digits digits"; stu == null -> "Not on the student list"; taken -> "${stu.name} · already has a sheet"; else -> stu.name },
+                    when { v.length < digits -> "Enter $digits digits"; stu == null -> "Not on the student list"; taken -> "${stu.name.ifBlank { "Roll ${stu.roll}" }} · already has a sheet"; else -> stu.name.ifBlank { "Roll ${stu.roll}" } },
                     color = when { v.length < digits -> Muted; stu == null -> Bad; taken -> Warn; else -> Brand }, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp),
                 )
                 if (other != null) {
@@ -355,7 +354,7 @@ private fun RollDialog(vm: AppViewModel, b: ExamBundle, s: SheetEntity, close: (
                 if (suggestions.isNotEmpty()) {
                     Text("Not scanned yet", fontSize = 13.sp, color = Muted, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(suggestions) { st -> Chip(if (listed(st.roll)) "${st.roll} · ${st.name.substringBefore(' ')}" else st.roll, v == st.roll, { v = st.roll }) }
+                        items(suggestions) { st -> Chip(if (listed(st.roll) && st.name.isNotBlank()) "${st.roll} · ${st.name.trim().substringBefore(' ')}" else st.roll, v == st.roll, { v = st.roll }) }
                     }
                 }
             }

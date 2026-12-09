@@ -27,8 +27,8 @@ android {
         applicationId = "com.omrscanner.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 14
-        versionName = "1.8.4"
+        versionCode = 15
+        versionName = "1.9.0"
         vectorDrawables { useSupportLibrary = true }
     }
 
