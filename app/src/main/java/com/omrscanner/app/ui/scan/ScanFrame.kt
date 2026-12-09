@@ -11,6 +11,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -67,9 +68,11 @@ enum class ScanPhase(val from: Color, val to: Color) {
     FOUND(Color(0xFF67E8F9), Color(0xFF2DD4BF)),
     /** Too steep, or a sheet the reader turned down: the status says why. */
     PROBLEM(Color(0xFFFDBA74), Color(0xFFF97316)),
-    /** A sheet read and held for the teacher to check, below. */
-    HELD(Color(0xFFFDE68A), Color(0xFFF59E0B)),
-    /** Read: on to the next sheet. */
+    /** Yellow, the whole screen: the same sheet scanned again. Not saved again, or held to replace the earlier scan. */
+    AGAIN(Color(0xFFFEF08A), Color(0xFFEAB308)),
+    /** Red, the whole screen: something on the sheet to put right (its roll, its set, a question with two answers), below. */
+    FIX(Color(0xFFFCA5A5), Color(0xFFEF4444)),
+    /** Read and saved: on to the next sheet. */
     READ(Color(0xFF86EFAC), Color(0xFF22C55E));
 
     val dot: Color get() = if (this == LOOKING) Color(0xE6FFFFFF) else to
@@ -313,12 +316,29 @@ fun DrawScope.drawScanFrame(l: FrameLook) = translate(l.shift.x, l.shift.y) {
     l.badge?.let { drawBadge(it, mid, l.turn) }
 }
 
-/** A badge at [at]: a check drawing itself on green (saved), or a round arrow on amber (scanned already). Upright for the teacher. */
+/**
+ * The whole screen washed with [color], [level] 0 to 1: a glow in from every edge over a light tint, so a
+ * glance tells the teacher how the sheet went, even with the panel open over it.
+ */
+fun DrawScope.drawScreenWash(color: Color, level: Float) {
+    val a = level.coerceIn(0f, 1f)
+    if (a <= 0f) return
+    val w = size.width; val h = size.height
+    val depth = minOf(w, h) * 0.3f
+    val edge = color.copy(alpha = 0.6f * a)
+    drawRect(color, alpha = 0.14f * a)
+    drawRect(Brush.verticalGradient(listOf(edge, Color.Transparent), 0f, depth), Offset.Zero, Size(w, depth))
+    drawRect(Brush.verticalGradient(listOf(Color.Transparent, edge), h - depth, h), Offset(0f, h - depth), Size(w, depth))
+    drawRect(Brush.horizontalGradient(listOf(edge, Color.Transparent), 0f, depth), Offset.Zero, Size(depth, h))
+    drawRect(Brush.horizontalGradient(listOf(Color.Transparent, edge), w - depth, w), Offset(w - depth, 0f), Size(depth, h))
+}
+
+/** A badge at [at]: a check drawing itself on green (saved), or a round arrow on yellow (scanned already). Upright for the teacher. */
 private fun DrawScope.drawBadge(b: Badge, at: Offset, turn: Int) {
     if (b.alpha <= 0f || b.scale <= 0f) return
     val dp = 1.dp.toPx()
     val r = 28 * dp * b.scale
-    val (light, deep) = if (b.kind == ScanPulse.Kind.SAVED) Color(0xFF22C55E) to Color(0xFF15803D) else Color(0xFFF59E0B) to Color(0xFFB45309)
+    val (light, deep) = if (b.kind == ScanPulse.Kind.SAVED) Color(0xFF22C55E) to Color(0xFF15803D) else Color(0xFFFACC15) to Color(0xFFCA8A04)
     val line = Stroke(5f * dp * b.scale, cap = StrokeCap.Round, join = StrokeJoin.Round)
     rotate(turn.toFloat(), pivot = at) {
         drawCircle(Color.Black, r + 3 * dp, at + Offset(0f, 2 * dp), alpha = 0.25f * b.alpha)
@@ -372,7 +392,9 @@ private fun rememberAnimationsOff(): Boolean {
  * The frame over the camera. Its corners wait at the guide while the scanner looks, spring onto the sheet's
  * corner squares once all four are found ([squares]: their centres in the camera frame, [frameW] × [frameH],
  * the sheet's TL, TR, BR, BL), and follow them as the phone moves. Held still, the sheet's outline traces itself
- * ([progress]); a read ([pulse]) flashes the sheet and pops a badge. [aspect]: the sheet's corner squares' frame,
+ * ([progress]); a read ([pulse]) flashes the sheet and pops a badge. The whole screen goes the colour of how a
+ * sheet went: green for a moment when it's saved, yellow while it's one scanned already ([ScanPhase.AGAIN]), red
+ * while it has something to put right ([ScanPhase.FIX]). [aspect]: the sheet's corner squares' frame,
  * height over width; [turn]: the overlay's turn, so the guide, the sweep and the badge go the teacher's way.
  * With Android's animations off, nothing moves but what has to.
  */
@@ -419,8 +441,12 @@ fun ScanFrame(
     val from = animateColorAsState(phase.from, tween(250), label = "from")
     val to = animateColorAsState(phase.to, tween(250), label = "to")
     val outline = animateFloatAsState(if (onSheet) 1f else 0f, tween(200), label = "outline")
-    val traced = when { !onSheet -> 0f; phase == ScanPhase.READ -> 1f; phase == ScanPhase.FOUND -> progress.coerceIn(0f, 1f); else -> 0f }
+    val read = phase == ScanPhase.READ || phase == ScanPhase.AGAIN || phase == ScanPhase.FIX
+    val traced = when { !onSheet -> 0f; read -> 1f; phase == ScanPhase.FOUND -> progress.coerceIn(0f, 1f); else -> 0f }
     val trace = animateFloatAsState(traced, tween(140, easing = LinearEasing), label = "trace")
+    // yellow or red: the whole screen says so for as long as it lasts (a sheet saved flashes it green, below)
+    val washed = phase == ScanPhase.AGAIN || phase == ScanPhase.FIX
+    val wash = animateFloatAsState(if (washed) 1f else 0f, if (still) snap() else tween(220), label = "wash")
 
     // a read: the flash, the swell and the badge, over 1.15 s. One there already when the frame opens rests at its peak, then fades.
     val firstPulse = remember { pulse?.id }
@@ -473,6 +499,8 @@ fun ScanFrame(
         val flash = if (l < 0.45f) 0.28f * (1f - l / 0.45f) else 0f
         val swell = if (l < 0.25f) 2f * sin(PI.toFloat() * l / 0.25f) else 0f
         val s = shake.value
+        val saved = if (pulse?.kind == ScanPulse.Kind.SAVED && l < 0.6f) 0.75f * (1f - l / 0.6f) else 0f
+        drawScreenWash(to.value, maxOf(wash.value, saved))
         drawScanFrame(
             FrameLook(
                 corners = at.map { it.value }, arms = arm.map { it.value }, from = from.value, to = to.value,

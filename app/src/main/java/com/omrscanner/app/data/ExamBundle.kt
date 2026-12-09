@@ -119,6 +119,20 @@ data class ExamBundle(
         }
     }
 
+    /**
+     * How many of [marks] read differently from [was], an earlier scan's: a few is the same sheet scanned again,
+     * many another student's. An answer the teacher fixed on the earlier scan counts as the same.
+     */
+    fun answersDiffer(marks: List<Mark>, was: List<Mark>): Int =
+        marks.indices.count { i -> was.getOrNull(i).let { w -> w == null || (!w.fixed && w.v != marks[i].v) } }
+
+    /**
+     * The questions on [marks] with two answers filled that the teacher chooses between on each sheet (the exam's
+     * rule for two answers); none when two answers count wrong, as in board exams.
+     */
+    fun toChoose(marks: List<Mark>): List<Int> =
+        if (exam.doubleRule == "review") marks.indices.filter { marks[it].v == Mark.DOUBLE } else emptyList()
+
     fun needsCheck(s: SheetEntity) = !s.approved && (Grading.issues(marks(s), exam.doubleRule) > 0 || idIssue(s) != null)
     val reviewCount get() = sheets.count { needsCheck(it) }
     val unmatched get() = students.filter { st -> sheets.none { it.roll == st.roll } }

@@ -10,6 +10,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,6 +38,7 @@ import com.omrscanner.app.ui.components.SettingRow
 import com.omrscanner.app.ui.components.SwitchRow
 import com.omrscanner.app.ui.components.TextDialog
 import com.omrscanner.app.ui.components.fieldColors
+import com.omrscanner.app.ui.scan.ScanBeep
 import com.omrscanner.app.ui.theme.Brand
 import com.omrscanner.app.ui.theme.Muted
 
@@ -62,6 +64,9 @@ fun SettingsScreen(vm: AppViewModel, nav: NavController, signIn: Boolean = false
     val ctx = LocalContext.current
     val version = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull().orEmpty() }
     var signingIn by remember { mutableStateOf(false) }
+    // the beep, played as it's turned on, so the teacher hears it and can set the volume; made only then
+    var beep by remember { mutableStateOf<ScanBeep?>(null) }
+    DisposableEffect(Unit) { onDispose { beep?.release() } }
     SettingsContent(
         SettingsState(s.lecturerSignedIn, s.lecturerName, s.lecturerUrl, s.pythagorasUrl, s.schoolName, s.autoCapture, s.maxTilt, s.erasePct, s.bankUrl, version, s.autoTurn, s.scanBeep),
         signingIn = signingIn,
@@ -76,7 +81,10 @@ fun SettingsScreen(vm: AppViewModel, nav: NavController, signIn: Boolean = false
         onErasePct = { s.erasePct = it },
         onBankUrl = { s.bankUrl = it },
         onAutoTurn = { s.autoTurn = it },
-        onBeep = { s.scanBeep = it },
+        onBeep = { on ->
+            s.scanBeep = on
+            if (on) (beep ?: ScanBeep(ctx).also { beep = it }).play()
+        },
         // sent here to sign in (to bring in a paper, or send results): back there once signed in
         startDialog = if (signIn) "signin" else null,
         onSignedIn = { if (signIn) nav.popBackStack() },
@@ -109,7 +117,7 @@ fun SettingsContent(
                 RowDivider()
                 SwitchRow(
                     "Beep for a good sheet",
-                    if (state.beep) "When a sheet is read with nothing to check. Not when the phone is on silent" else "No sound",
+                    if (state.beep) "When a sheet is read with nothing to check, at the media volume" else "No sound",
                     state.beep, onBeep,
                 )
             }
