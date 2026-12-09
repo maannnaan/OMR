@@ -303,7 +303,7 @@ class ScreensTest {
     /** Set 103's answers with questions 3 and 8 wrong and 12 left blank. */
     private val read103 = physics.key("103")!!.mapIndexed { q, k -> when (q) { 2, 7 -> Mark((k + 1) % 4); 11 -> Mark(Mark.BLANK); else -> Mark(k) } }
 
-    /** A sheet held for the teacher: red ([ScanPhase.FIX]), something on it to put right; yellow ([ScanPhase.AGAIN]), scanned already. */
+    /** A sheet held for the teacher: red ([ScanPhase.FIX]), something on it to put right; violet ([ScanPhase.AGAIN]), scanned already. */
     @Composable
     private fun Held(
         read: SheetRead, roll: String, set: String, turn: Int = 0, look: ScanPhase = ScanPhase.FIX, exam: ExamBundle = physics,
@@ -322,7 +322,7 @@ class ScreensTest {
     /** As the roll is typed: whose it is. */
     @Test fun scanCheckRollTyped() = shot("6-scan-check-roll-typed") { Held(SheetRead("02?", "2:13", "103", "", read103), "023", "103") }
 
-    /** Another sheet has this roll, and two answers read differently: the same sheet, yellow, so replacing that scan comes first. */
+    /** Another sheet has this roll, and two answers read differently: the same sheet, violet, so replacing that scan comes first. */
     @Test fun scanCheckSameRoll() = shot("6-scan-check-same-roll") {
         val earlier = physics.sheets[4]
         val again = physics.marks(earlier).toMutableList().also { it[5] = Mark(Mark.BLANK); it[9] = Mark((it[9].v + 1).mod(4)) }
@@ -346,7 +346,7 @@ class ScreensTest {
         Held(SheetRead("021", "", "103", "", two), "021", "103", exam = choosing, picks = mapOf(4 to 2))
     }
 
-    /** The same sheet shown again: yellow, not saved again. */
+    /** The same sheet shown again: violet, not saved again. */
     @Test fun scanAlreadyScanned() = shot("6-scan-already") {
         ScanOverlay(
             "Physics · Chapter 3 test", "18 of 28 scanned", "Scanned already · put the next sheet", ScanPhase.AGAIN, found, Size(1080, 1920),

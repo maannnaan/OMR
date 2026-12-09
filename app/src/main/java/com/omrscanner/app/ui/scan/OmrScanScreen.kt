@@ -144,7 +144,7 @@ private class ScanEngine {
     var status by mutableStateOf(LOOKING)
     /**
      * How the screen took the sheet last read ([onRead] says, main thread only), shown while it's still in view
-     * or held: green saved, yellow scanned already, red something to put right; and what the status says.
+     * or held: emerald saved, violet scanned already, red something to put right; and what the status says.
      */
     var verdict = ScanPhase.READ
     var says = NEXT
@@ -260,8 +260,9 @@ private fun resultCard(b: ExamBundle, s: SheetEntity, marks: List<Mark>): ScanRe
  * chooses on each sheet) with a question with two answers filled, is held while the teacher still has it in
  * hand: the panel shows what's wrong as they put it right. No two sheets share a roll: for one that's taken, the
  * panel offers to replace the earlier scan (the same student) or to change the roll (another student), and
- * nothing saves it beside the earlier one. The whole screen says how a sheet went: a flash of green, saved;
- * yellow, the same sheet scanned again; red, something to put right below. One saved with nothing to check beeps.
+ * nothing saves it beside the earlier one. The whole screen says how a sheet went: a flash of emerald, saved;
+ * violet, the same sheet scanned again; red, something to put right below. Each sounds different, too: one
+ * beep, two beeps, a falling tone.
  */
 @Composable
 fun OmrScanScreen(vm: AppViewModel, nav: NavController, examId: Long, replace: Long? = null) {
@@ -296,7 +297,7 @@ fun OmrScanScreen(vm: AppViewModel, nav: NavController, examId: Long, replace: L
         if (old == null && bb.fromPythagoras && bb.noKey && bb.sheets.isEmpty()) vm.takeSheetLayout(bb.exam, read)
     }
     // a sheet read but not saved yet, with its roll, its set and the answers to questions with two filled as the
-    // teacher is putting them right; red (something to put right) or yellow (scanned already)
+    // teacher is putting them right; red (something to put right) or violet (scanned already)
     var held by remember { mutableStateOf<OmrReader.Result?>(null) }
     var heldRoll by remember { mutableStateOf("") }
     var heldSet by remember { mutableStateOf("") }
@@ -311,11 +312,11 @@ fun OmrScanScreen(vm: AppViewModel, nav: NavController, examId: Long, replace: L
     // a sheet just saved, or one scanned already: the frame over the camera marks it once
     var pulse by remember { mutableStateOf<ScanPulse?>(null) }
     fun mark(kind: ScanPulse.Kind) { pulse = ScanPulse((pulse?.id ?: 0) + 1, kind) }
-    // a beep for a sheet saved with nothing to check: no beep, look at the screen
+    // a sound for each way a sheet goes: one beep saved, two beeps scanned already, a falling tone to put right
     val beep = remember { ScanBeep(ctx) }
     DisposableEffect(Unit) { onDispose { beep.release() } }
-    fun beepIfOn() { if (vm.settings.scanBeep) beep.play() }
-    // while scanning, the volume keys set the beep's volume (the media volume), not the ringer's
+    fun sound(s: ScanSound) { if (vm.settings.scanBeep) beep.play(s) }
+    // while scanning, the volume keys set the sounds' volume (the media volume), not the ringer's
     DisposableEffect(Unit) {
         val act = ctx.findActivity()
         val was = act?.volumeControlStream
@@ -324,7 +325,7 @@ fun OmrScanScreen(vm: AppViewModel, nav: NavController, examId: Long, replace: L
     }
     LaunchedEffect(Unit) {
         val media = runCatching { ctx.getSystemService(AudioManager::class.java)?.getStreamVolume(AudioManager.STREAM_MUSIC) }.getOrNull()
-        if (vm.settings.scanBeep && media == 0) vm.toast("The media volume is off: turn it up to hear the beep")
+        if (vm.settings.scanBeep && media == 0) vm.toast("The media volume is off: turn it up to hear the scan sounds")
     }
     // the held sheet's roll field opens with the keyboard: the teacher said it's another student's
     var typeRoll by remember { mutableStateOf(false) }
@@ -344,7 +345,7 @@ fun OmrScanScreen(vm: AppViewModel, nav: NavController, examId: Long, replace: L
                 recent = recent.filter { it.id != s.id } + s
                 last = resultCard(bundle, s, r.marks).let { if (replacing != null) it.copy(note = "Replaced the earlier scan") else it }
                 mark(ScanPulse.Kind.SAVED)
-                if (clean) beepIfOn()
+                if (clean) sound(ScanSound.SAVED)
             }
             saving--; engine.busy = saving > 0
         }
@@ -374,7 +375,7 @@ fun OmrScanScreen(vm: AppViewModel, nav: NavController, examId: Long, replace: L
     }
     BackHandler(enabled = held != null) { leaveHeld() }
     // saved at once when its roll and set are right, the roll is no other sheet's and it has no two answers to
-    // choose between; otherwise held for the teacher, the screen red (something to put right) or yellow (the
+    // choose between; otherwise held for the teacher, the screen red (something to put right) or violet (the
     // same sheet scanned again). [another]: the teacher says it's another student's sheet, so the roll starts
     // empty, to be typed.
     fun take(r: OmrReader.Result, another: Boolean = false) {
@@ -387,6 +388,8 @@ fun OmrScanScreen(vm: AppViewModel, nav: NavController, examId: Long, replace: L
             heldPicks = emptyMap()
             heldLook = if (another) ScanPhase.FIX else heldLookOf(bb, SheetRead.of(r))
             verdict(heldLook, if (heldLook == ScanPhase.AGAIN) ScanEngine.AGAIN_HELD else ScanEngine.FIX)
+            // the sound of what the camera found; none for the teacher's own tap (another student's)
+            if (!another) sound(if (heldLook == ScanPhase.AGAIN) ScanSound.AGAIN else ScanSound.FIX)
             typeRoll = another
             held = r; engine.paused = true; last = null
         }
@@ -402,7 +405,7 @@ fun OmrScanScreen(vm: AppViewModel, nav: NavController, examId: Long, replace: L
             val saved = vm.rescan(old, r, roll)
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             mark(ScanPulse.Kind.SAVED)
-            beepIfOn()
+            sound(ScanSound.SAVED)
             val bb = bundle
             val score = bb.scoreText(bb.points(r.marks, bb.key(saved.setCode)))
             vm.toast(if (bb.waiting(saved)) "Scanned again: marked once the answer key is in" else "Scanned again: $score")
@@ -422,6 +425,7 @@ fun OmrScanScreen(vm: AppViewModel, nav: NavController, examId: Long, replace: L
                 val action = if (bb.exam.rollDigits > 0) "It's another student's" else "Save anyway"
                 last = resultCard(bb, again, bb.marks(again)).copy(flag = "Scanned already · not saved again", action = action)
                 verdict(ScanPhase.AGAIN, ScanEngine.AGAIN)
+                sound(ScanSound.AGAIN)
                 mark(ScanPulse.Kind.AGAIN)
             } else take(r)
         }

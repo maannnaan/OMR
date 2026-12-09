@@ -14,6 +14,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -39,8 +40,11 @@ import com.omrscanner.app.ui.components.SwitchRow
 import com.omrscanner.app.ui.components.TextDialog
 import com.omrscanner.app.ui.components.fieldColors
 import com.omrscanner.app.ui.scan.ScanBeep
+import com.omrscanner.app.ui.scan.ScanSound
 import com.omrscanner.app.ui.theme.Brand
 import com.omrscanner.app.ui.theme.Muted
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** Everything the Settings screen shows, so it can be drawn without the phone's stored settings. */
 data class SettingsState(
@@ -64,9 +68,10 @@ fun SettingsScreen(vm: AppViewModel, nav: NavController, signIn: Boolean = false
     val ctx = LocalContext.current
     val version = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull().orEmpty() }
     var signingIn by remember { mutableStateOf(false) }
-    // the beep, played as it's turned on, so the teacher hears it and can set the volume; made only then
+    // the scan sounds, played in turn as they're turned on, so the teacher learns them and can set the volume; made only then
     var beep by remember { mutableStateOf<ScanBeep?>(null) }
     DisposableEffect(Unit) { onDispose { beep?.release() } }
+    val scope = rememberCoroutineScope()
     SettingsContent(
         SettingsState(s.lecturerSignedIn, s.lecturerName, s.lecturerUrl, s.pythagorasUrl, s.schoolName, s.autoCapture, s.maxTilt, s.erasePct, s.bankUrl, version, s.autoTurn, s.scanBeep),
         signingIn = signingIn,
@@ -83,7 +88,12 @@ fun SettingsScreen(vm: AppViewModel, nav: NavController, signIn: Boolean = false
         onAutoTurn = { s.autoTurn = it },
         onBeep = { on ->
             s.scanBeep = on
-            if (on) (beep ?: ScanBeep(ctx).also { beep = it }).play()
+            if (on) {
+                val b = beep ?: ScanBeep(ctx).also { beep = it }
+                scope.launch {
+                    ScanSound.entries.forEachIndexed { i, sound -> if (i > 0) delay(800); b.play(sound) }
+                }
+            }
         },
         // sent here to sign in (to bring in a paper, or send results): back there once signed in
         startDialog = if (signIn) "signin" else null,
@@ -116,8 +126,8 @@ fun SettingsContent(
                 SwitchRow("Scan by itself", if (state.autoCapture) "Takes the photo as soon as the sheet is steady" else "You tap the round button for each sheet", state.autoCapture, onAutoCapture)
                 RowDivider()
                 SwitchRow(
-                    "Beep for a good sheet",
-                    if (state.beep) "When a sheet is read with nothing to check, at the media volume" else "No sound",
+                    "Scan sounds",
+                    if (state.beep) "One beep: saved. Two beeps: scanned already. A low falling tone: something to fix. At the media volume" else "No sounds",
                     state.beep, onBeep,
                 )
             }
