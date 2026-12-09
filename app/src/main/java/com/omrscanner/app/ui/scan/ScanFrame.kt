@@ -37,7 +37,9 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -53,7 +55,9 @@ import com.omrscanner.app.omr.SheetLayout
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
+import kotlin.math.ceil
 import kotlin.math.cos
+import kotlin.math.pow
 import kotlin.math.sin
 
 /**
@@ -78,9 +82,12 @@ enum class ScanPhase(val from: Color, val to: Color) {
     val dot: Color get() = if (this == LOOKING) Color(0xE6FFFFFF) else to
 }
 
-/** A sheet just read, which the frame marks once: [Kind.SAVED], or [Kind.AGAIN] (scanned already). [id] tells one from the next. */
+/**
+ * A sheet just read, which the frame marks once with a sign: [Kind.SAVED] a tick, [Kind.AGAIN] (scanned already) a
+ * round arrow, [Kind.FIX] (something to put right) a cross. [id] tells one from the next.
+ */
 data class ScanPulse(val id: Int, val kind: Kind) {
-    enum class Kind { SAVED, AGAIN }
+    enum class Kind { SAVED, AGAIN, FIX }
 }
 
 // ── where the corners go ─────────────────────────────────────
@@ -185,7 +192,7 @@ fun <T> matchOrder(current: List<Offset>, target: List<T>, at: (T) -> Offset): L
 
 // ── one moment of it, drawn ──────────────────────────────────
 
-/** The badge over a sheet just read: what it says, its size (1 full), how much of its mark is drawn (0 to 1), and its opacity. */
+/** The sign over a sheet just read: what it says, its size (1 full), how much of it is drawn (0 to 1), and its opacity. */
 data class Badge(val kind: ScanPulse.Kind, val scale: Float, val tick: Float, val alpha: Float)
 
 /**
@@ -216,8 +223,9 @@ data class FrameLook(
     /** The corner squares' centres and side, for the rings. */
     val squares: List<Offset> = emptyList(),
     val square: Float = 0f,
+    /** The sign over the sheet just read (the scan screen draws it over its words and panel instead). */
     val badge: Badge? = null,
-    /** The overlay's turn: the badge is drawn upright for the teacher. */
+    /** The overlay's turn: the sign is drawn upright for the teacher. */
     val turn: Int = 0,
     /** All of it moved by this much: the shake. */
     val shift: Offset = Offset.Zero,
@@ -235,25 +243,15 @@ private fun DrawScope.layered(path: Path, brush: Brush, glow: Color?, width: Flo
     drawPath(path, brush, alpha = alpha, style = stroke(width))
 }
 
-/** The polyline [pts], drawn [t] of its length (0 to 1). */
-private fun partial(pts: List<Offset>, t: Float): Path {
-    val lens = pts.zipWithNext { a, b -> (b - a).getDistance() }
-    var left = lens.sum() * t.coerceIn(0f, 1f)
-    val path = Path().apply { move(pts[0]) }
-    for (i in lens.indices) {
-        if (left <= 0f) break
-        path.line(pts[i] + (pts[i + 1] - pts[i]) * (left / lens[i]).coerceAtMost(1f))
-        left -= lens[i]
-    }
-    return path
-}
+/** The middle of the four corners [c]: where a sheet's sign goes. */
+private fun middle(c: List<Offset>) = Offset(c.sumOf { it.x.toDouble() }.toFloat() / 4, c.sumOf { it.y.toDouble() }.toFloat() / 4)
 
 /** One moment of the scan frame (see [FrameLook]). */
 fun DrawScope.drawScanFrame(l: FrameLook) = translate(l.shift.x, l.shift.y) {
     val c = l.corners
     val dp = 1.dp.toPx()
     val quad = Path().apply { move(c[0]); for (i in 1..3) line(c[i]); close() }
-    val mid = Offset(c.sumOf { it.x.toDouble() }.toFloat() / 4, c.sumOf { it.y.toDouble() }.toFloat() / 4)
+    val mid = middle(c)
 
     if (l.fill > 0f) drawPath(quad, l.to, alpha = l.fill.coerceAtMost(1f))
 
@@ -333,46 +331,104 @@ fun DrawScope.drawScreenWash(color: Color, level: Float) {
     drawRect(Brush.horizontalGradient(listOf(Color.Transparent, edge), w - depth, w), Offset(w - depth, 0f), Size(depth, h))
 }
 
-/** A badge at [at]: a check drawing itself on emerald (saved), or a round arrow on violet (scanned already). Upright for the teacher. */
-private fun DrawScope.drawBadge(b: Badge, at: Offset, turn: Int) {
-    if (b.alpha <= 0f || b.scale <= 0f) return
-    val dp = 1.dp.toPx()
-    val r = 28 * dp * b.scale
-    val (light, deep) = if (b.kind == ScanPulse.Kind.SAVED) Color(0xFF10B981) to Color(0xFF047857) else Color(0xFF8B5CF6) to Color(0xFF6D28D9)
-    val line = Stroke(5f * dp * b.scale, cap = StrokeCap.Round, join = StrokeJoin.Round)
-    rotate(turn.toFloat(), pivot = at) {
-        drawCircle(Color.Black, r + 3 * dp, at + Offset(0f, 2 * dp), alpha = 0.25f * b.alpha)
-        drawCircle(Brush.linearGradient(listOf(light, deep), start = at - Offset(0f, r), end = at + Offset(0f, r)), r, at, alpha = b.alpha)
-        drawCircle(Color.White, r, at, alpha = 0.9f * b.alpha, style = Stroke(2.5f * dp))
-        when (b.kind) {
-            ScanPulse.Kind.SAVED -> {
-                val pts = listOf(Offset(-0.40f, 0.02f), Offset(-0.12f, 0.30f), Offset(0.42f, -0.28f)).map { at + it * r }
-                drawPath(partial(pts, b.tick), Color.White, alpha = b.alpha, style = line)
-            }
-            ScanPulse.Kind.AGAIN -> {
-                val rr = r * 0.46f
-                val start = -70f; val sweep = 290f * b.tick
-                drawArc(Color.White, start, sweep, false, topLeft = at - Offset(rr, rr), size = Size(rr * 2, rr * 2), alpha = b.alpha, style = line)
-                if (b.tick > 0.85f) {
-                    // the arrowhead, pointing on round the circle
-                    val end = Math.toRadians((start + sweep).toDouble())
-                    val radial = Offset(cos(end).toFloat(), sin(end).toFloat())
-                    val tip = at + radial * rr
-                    val back = Offset(-radial.y, radial.x) * (-0.42f * rr)
-                    val head = Path().apply { move(tip + back + radial * (0.36f * rr)); line(tip); line(tip + back - radial * (0.36f * rr)) }
-                    drawPath(head, Color.White, alpha = b.alpha * ((b.tick - 0.85f) / 0.15f).coerceIn(0f, 1f), style = line)
-                }
+/** The two shapes as one. */
+private fun union(a: Path, b: Path): Path = Path().apply { op(a, b, PathOperation.Union) }
+
+/** Where the curve from [a] to [b], pulled towards [c], is at [s] (0 to 1). */
+private fun curve(a: Offset, c: Offset, b: Offset, s: Float): Offset = a * ((1 - s) * (1 - s)) + c * (2 * (1 - s) * s) + b * (s * s)
+
+/**
+ * A brush stroke along [along] (where it is at s, 0 to 1), [wide] across there, drawn as far as [t] (0 to 1): its
+ * outline, the ends round. It's cut from its two edges, so for gentle curves only.
+ */
+private fun brush(along: (Float) -> Offset, wide: (Float) -> Float, t: Float, steps: Int = 32): Path {
+    if (t <= 0f) return Path()
+    val n = maxOf(2, ceil(steps * t).toInt())
+    val left = ArrayList<Offset>(n + 1); val right = ArrayList<Offset>(n + 1)
+    for (i in 0..n) {
+        val s = t * i / n
+        val d = along(minOf(s + 0.005f, 1f)) - along(maxOf(s - 0.005f, 0f))
+        val across = Offset(-d.y, d.x) * (wide(s) / 2 / d.getDistance().coerceAtLeast(1e-3f))
+        left += along(s) + across; right += along(s) - across
+    }
+    val edges = Path().apply { move(left[0]); left.drop(1).forEach { line(it) }; right.asReversed().forEach { line(it) }; close() }
+    val ends = Path().apply { addOval(Rect(along(0f), wide(0f) / 2)); addOval(Rect(along(t), wide(t) / 2)) }
+    return union(edges, ends)
+}
+
+/** The sign for [kind] round [at], [u] pixels to its unit, drawn [t] of the way (0 to 1), upright: its outline. */
+private fun sign(kind: ScanPulse.Kind, at: Offset, u: Float, t: Float): Path {
+    fun p(x: Float, y: Float) = at + Offset(x, y) * u
+    fun straight(a: Offset, b: Offset): (Float) -> Offset = { s -> a + (b - a) * s }
+    return when (kind) {
+        // a tick as a brush makes it: a short stroke down, thickening into the turn, then a long one up, thinning to a
+        // point and curving a little (the short stroke is 0.28 of the way)
+        ScanPulse.Kind.SAVED -> {
+            val top = p(-0.78f, 0.06f); val turn = p(-0.30f, 0.50f); val tip = p(0.80f, -0.74f)
+            val pull = (turn + tip) / 2f + Offset(0.75f, 0.66f) * (0.14f * u)
+            union(
+                brush(straight(top, turn), { s -> (0.27f + 0.06f * s) * u }, (t / 0.28f).coerceIn(0f, 1f)),
+                brush({ s -> curve(turn, pull, tip, s) }, { s -> (0.33f - 0.28f * s.pow(1.6f)) * u }, ((t - 0.28f) / 0.72f).coerceIn(0f, 1f)),
+            )
+        }
+        // a cross: two strokes, each thickest at its middle, the first from the top left
+        ScanPulse.Kind.FIX -> {
+            val wide = { s: Float -> (0.18f + 0.14f * sin(PI.toFloat() * s)) * u }
+            union(
+                brush(straight(p(-0.6f, -0.6f), p(0.6f, 0.6f)), wide, (t * 2).coerceIn(0f, 1f)),
+                brush(straight(p(0.6f, -0.6f), p(-0.6f, 0.6f)), wide, (t * 2 - 1).coerceIn(0f, 1f)),
+            )
+        }
+        // a round arrow: most of the way round, thickening as it goes, then its head, pointing on round
+        ScanPulse.Kind.AGAIN -> {
+            val r = 0.5f
+            fun round(s: Float): Offset = Math.toRadians(-70.0 + 290.0 * s).let { a -> p(r * cos(a).toFloat(), r * sin(a).toFloat()) }
+            val arc = brush(::round, { s -> (0.16f + 0.08f * s) * u }, (t / 0.85f).coerceIn(0f, 1f), steps = 48)
+            val head = ((t - 0.85f) / 0.15f).coerceIn(0f, 1f)
+            if (head <= 0f) arc else {
+                val end = round(1f)
+                val out = (end - at) / (r * u)
+                val ahead = Offset(-out.y, out.x)
+                val back = end - ahead * (0.04f * u)
+                union(arc, Path().apply { move(end + ahead * (0.34f * u * head)); line(back + out * (0.27f * u * head)); line(back - out * (0.27f * u * head)); close() })
             }
         }
     }
 }
 
+/**
+ * A sheet's sign at [at], upright for the teacher: a tick (saved), a cross (something to put right) or a round
+ * arrow (scanned already), drawn as a brush would. A white edge and a shadow show it on white paper and on a dark
+ * desk alike.
+ */
+private fun DrawScope.drawBadge(b: Badge, at: Offset, turn: Int) {
+    if (b.alpha <= 0f || b.scale <= 0f || b.tick <= 0f) return
+    val dp = 1.dp.toPx()
+    val u = 52 * dp * b.scale
+    val (light, deep) = when (b.kind) {
+        ScanPulse.Kind.SAVED -> Color(0xFF10B981) to Color(0xFF047857)
+        ScanPulse.Kind.FIX -> Color(0xFFEF4444) to Color(0xFFB91C1C)
+        ScanPulse.Kind.AGAIN -> Color(0xFF8B5CF6) to Color(0xFF6D28D9)
+    }
+    val shape = sign(b.kind, at, u, b.tick)
+    val edge = 4.5f * dp * b.scale
+    // fading, it fades as one: the edge never shows through the colour
+    val fading = b.alpha < 1f
+    if (fading) drawContext.canvas.saveLayer(Rect(at, 2 * u), Paint().apply { alpha = b.alpha })
+    rotate(turn.toFloat(), pivot = at) {
+        translate(0f, 2 * dp) { drawPath(shape, Color.Black, alpha = 0.3f, style = Stroke(edge + 4 * dp, join = StrokeJoin.Round)) }
+        drawPath(shape, Color.White, style = Stroke(edge, join = StrokeJoin.Round))
+        drawPath(shape, Brush.linearGradient(listOf(light, deep), start = at - Offset(0f, u), end = at + Offset(0f, u)))
+    }
+    if (fading) drawContext.canvas.restore()
+}
+
 // ── the frame, moving ────────────────────────────────────────
 
-/** Where a read's pulse rests when the frame opens on it (as a screen test does): the badge full, the flash over. */
+/** Where a read's pulse rests when the frame opens on it (as a screen test does): the sign drawn in full, the flash over. */
 private const val PEAK = 0.5f
 
-/** The badge's size over its life [t] (0 to 1): it pops a little past full, then settles. */
+/** The sign's size over its life [t] (0 to 1): it pops a little past full, then settles. */
 private fun popScale(t: Float): Float = when {
     t < 0.16f -> 0.6f + 0.5f * (t / 0.16f)
     t < 0.30f -> 1.1f - 0.1f * ((t - 0.16f) / 0.14f)
@@ -392,16 +448,17 @@ private fun rememberAnimationsOff(): Boolean {
  * The frame over the camera. Its corners wait at the guide while the scanner looks, spring onto the sheet's
  * corner squares once all four are found ([squares]: their centres in the camera frame, [frameW] × [frameH],
  * the sheet's TL, TR, BR, BL), and follow them as the phone moves. Held still, the sheet's outline traces itself
- * ([progress]); a read ([pulse]) flashes the sheet and pops a badge. The whole screen goes the colour of how a
- * sheet went: emerald for a moment when it's saved, violet while it's one scanned already ([ScanPhase.AGAIN]), red
- * while it has something to put right ([ScanPhase.FIX]). [aspect]: the sheet's corner squares' frame,
- * height over width; [turn]: the overlay's turn, so the guide, the sweep and the badge go the teacher's way.
- * With Android's animations off, nothing moves but what has to.
+ * ([progress]); a read ([pulse]) flashes the sheet and draws its sign on it: a tick, a cross or a round arrow. The
+ * whole screen goes the colour of how a sheet went: emerald for a moment when it's saved, violet while it's one
+ * scanned already ([ScanPhase.AGAIN]), red while it has something to put right ([ScanPhase.FIX]). [aspect]: the
+ * sheet's corner squares' frame, height over width; [turn]: the overlay's turn, so the guide, the sweep and the sign
+ * go the teacher's way. [over]: the words and buttons, drawn over the frame and under the sign, so a panel open over
+ * the sheet never hides it. With Android's animations off, nothing moves but what has to.
  */
 @Composable
 fun ScanFrame(
     phase: ScanPhase, squares: List<Offset>?, frameW: Int, frameH: Int, aspect: Float, progress: Float,
-    pulse: ScanPulse?, turn: Int, modifier: Modifier = Modifier,
+    pulse: ScanPulse?, turn: Int, modifier: Modifier = Modifier, over: @Composable () -> Unit = {},
 ) = BoxWithConstraints(modifier.fillMaxSize()) {
     val dens = LocalDensity.current
     val d = dens.density
@@ -448,7 +505,7 @@ fun ScanFrame(
     val washed = phase == ScanPhase.AGAIN || phase == ScanPhase.FIX
     val wash = animateFloatAsState(if (washed) 1f else 0f, if (still) snap() else tween(220), label = "wash")
 
-    // a read: the flash, the swell and the badge, over 1.15 s. One there already when the frame opens rests at its peak, then fades.
+    // a read: the flash, the swell and the sign, over 1.15 s. One there already when the frame opens rests at its peak, then fades.
     val firstPulse = remember { pulse?.id }
     val life = remember { Animatable(if (pulse != null) PEAK else 1f) }
     LaunchedEffect(pulse?.id) {
@@ -491,14 +548,14 @@ fun ScanFrame(
     }
 
     val side = centers?.let { squareSide(it, aspect) } ?: 0f
+    // the shake as far as it's gone: the frame and the sign move together
+    fun DrawScope.shaken(): Offset = shake.value.let { s ->
+        if (s < 1f) turnBy(Offset(1f, 0f), turn) * (7.dp.toPx() * sin(s * 6 * PI.toFloat()) * (1 - s)) else Offset.Zero
+    }
     Canvas(Modifier.fillMaxSize()) {
         val l = life.value
-        val badge = pulse?.takeIf { l < 1f }?.let { p ->
-            Badge(p.kind, popScale(l), ((l - 0.12f) / 0.23f).coerceIn(0f, 1f), if (l < 0.78f) 1f else ((1f - l) / 0.22f).coerceIn(0f, 1f))
-        }
         val flash = if (l < 0.45f) 0.28f * (1f - l / 0.45f) else 0f
         val swell = if (l < 0.25f) 2f * sin(PI.toFloat() * l / 0.25f) else 0f
-        val s = shake.value
         val saved = if (pulse?.kind == ScanPulse.Kind.SAVED && l < 0.6f) 0.75f * (1f - l / 0.6f) else 0f
         drawScreenWash(to.value, maxOf(wash.value, saved))
         drawScanFrame(
@@ -508,9 +565,16 @@ fun ScanFrame(
                 fill = (if (onSheet) 0.10f else 0f) + flash,
                 sweep = sweep?.value?.let { (it + 0.35f) % 1f }, down = userDown(turn),
                 rings = rings.value.takeIf { it < 1f }, squares = centers.orEmpty(), square = side,
-                badge = badge, turn = turn,
-                shift = if (s < 1f) turnBy(Offset(1f, 0f), turn) * (7.dp.toPx() * sin(s * 6 * PI.toFloat()) * (1 - s)) else Offset.Zero,
+                shift = shaken(),
             ),
         )
+    }
+    over()
+    // the sign, drawing itself as the sheet's read, over the words and the panel too
+    Canvas(Modifier.fillMaxSize()) {
+        val l = life.value
+        val p = pulse?.takeIf { l < 1f } ?: return@Canvas
+        val sign = Badge(p.kind, popScale(l), (l / 0.24f).coerceIn(0f, 1f), if (l < 0.78f) 1f else ((1f - l) / 0.22f).coerceIn(0f, 1f))
+        drawBadge(sign, middle(at.map { it.value }) + shaken(), turn)
     }
 }

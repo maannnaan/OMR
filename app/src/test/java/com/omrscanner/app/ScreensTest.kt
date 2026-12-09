@@ -307,17 +307,31 @@ class ScreensTest {
     @Composable
     private fun Held(
         read: SheetRead, roll: String, set: String, turn: Int = 0, look: ScanPhase = ScanPhase.FIX, exam: ExamBundle = physics,
-        picks: Map<Int, Int> = emptyMap(),
+        picks: Map<Int, Int> = emptyMap(), earlier: SheetEntity? = null, pulse: ScanPulse? = null,
     ) = (if (turn == 0) found else foundSideways).let { squares ->
         ScanOverlay(
             "Physics · Chapter 3 test", "18 of 28 scanned", if (look == ScanPhase.AGAIN) "Scanned already · choose below" else "Fix this sheet below",
-            look, squares, Size(1080, 1920), null, true, none, none, guide = foundAspect, turn = turn,
-            check = { SheetCheckPanel(exam, read, roll, set, {}, {}, none, {}, none, none, look = look, picks = picks) },
+            look, squares, Size(1080, 1920), null, true, none, none, guide = foundAspect, turn = turn, pulse = pulse,
+            check = { SheetCheckPanel(exam, read, roll, set, {}, {}, none, {}, none, none, look = look, picks = picks, earlier = earlier) },
         ) { Camera(squares) }
     }
 
     /** Two bubbles filled in the roll: the two rolls they make are offered first, then the students not scanned yet. */
     @Test fun scanCheckRoll() = shot("6-scan-check-roll") { Held(SheetRead("02?", "2:13", "103", "", read103), "", "103") }
+
+    /** The moment that sheet is read: the screen goes red and a cross is drawn on the sheet, over the panel too, then fades. */
+    @Test fun scanCheckCross() = shot("6-scan-check-cross") {
+        Held(SheetRead("02?", "2:13", "103", "", read103), "", "103", pulse = ScanPulse(1, ScanPulse.Kind.FIX))
+    }
+
+    /**
+     * The same sheet, saved earlier to check with its roll still wrong, scanned again: red, the panel open to put it
+     * right in that copy's place.
+     */
+    @Test fun scanCheckSavedBefore() = shot("6-scan-check-saved-before") {
+        val copy = physics.sheets[2].copy(id = 900, rollRead = "02?", roll = "02?", rollAlt = "2:13", setRead = "103", setCode = "103", marks = MarkCodec.encode(read103))
+        Held(SheetRead("02?", "2:13", "103", "", read103), "", "103", exam = physics.copy(sheets = physics.sheets + copy), earlier = copy)
+    }
 
     /** As the roll is typed: whose it is. */
     @Test fun scanCheckRollTyped() = shot("6-scan-check-roll-typed") { Held(SheetRead("02?", "2:13", "103", "", read103), "023", "103") }
@@ -374,7 +388,8 @@ class ScreensTest {
 
     /**
      * The frame at six moments, as the scan screen draws them: looking, landing on a sheet's corner squares, held
-     * still (the outline tracing itself), read (the check drawing itself), too steep (mid-shake), and held for a check.
+     * still (the outline tracing itself), read and saved (the tick drawing itself), too steep (mid-shake), and held
+     * with something to put right (the cross).
      * A screen test shows only a first frame; these are the moments in between.
      */
     @Test fun scanFrameMoments() = shot("6-scan-frame-moments") {
@@ -405,7 +420,7 @@ class ScreensTest {
                         2 -> sheet.copy(trace = 0.6f)
                         3 -> sheet.copy(from = ScanPhase.READ.from, to = ScanPhase.READ.to, trace = 1f, fill = 0.22f, stroke = 6.5f, badge = Badge(ScanPulse.Kind.SAVED, 1.07f, 0.8f, 1f))
                         4 -> sheet.copy(from = ScanPhase.PROBLEM.from, to = ScanPhase.PROBLEM.to, shift = Offset(5 * d, 0f))
-                        else -> sheet.copy(from = ScanPhase.FIX.from, to = ScanPhase.FIX.to, trace = 1f)
+                        else -> sheet.copy(from = ScanPhase.FIX.from, to = ScanPhase.FIX.to, trace = 1f, badge = Badge(ScanPulse.Kind.FIX, 1f, 1f, 1f))
                     },
                 )
             }

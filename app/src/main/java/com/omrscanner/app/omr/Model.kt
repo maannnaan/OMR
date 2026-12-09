@@ -37,7 +37,7 @@ fun ExamEntity.layout() = Layout(questions, options, labels, language, rollDigit
 /** What the reader saw on one question. v = option index, or BLANK / DOUBLE. */
 data class Mark(
     val v: Int,
-    /** the two firm marks when v == DOUBLE */
+    /** the bubbles filled when v == DOUBLE: two firm marks, or more (every bubble filled; a roll or set-code column) */
     val multi: List<Int> = emptyList(),
     /** a much lighter second mark that was treated as erased */
     val erased: Int? = null,

@@ -167,7 +167,7 @@ fun SettingsContent(
                         RowDivider()
                         SettingRow("Steepest angle", "${state.maxTilt}°: steeper photos are refused", { dialog = "tilt" })
                         RowDivider()
-                        SettingRow("Rubbed-out marks", "A mark lighter than ${state.erasePct}% of the darkest one is ignored", { dialog = "erase" })
+                        SettingRow("Rubbed-out marks", "On a question, a mark lighter than ${state.erasePct}% of the darkest one is ignored", { dialog = "erase" })
                         RowDivider()
                         SettingRow("Lecturer.bd address", state.lecturerUrl.removePrefix("https://"), { dialog = "server" })
                         if (!state.signedIn) {

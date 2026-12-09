@@ -303,13 +303,16 @@ fun OmrScanScreen(vm: AppViewModel, nav: NavController, examId: Long, replace: L
     var heldSet by remember { mutableStateOf("") }
     var heldPicks by remember { mutableStateOf(emptyMap<Int, Int>()) }
     var heldLook by remember { mutableStateOf(ScanPhase.FIX) }
+    // the held sheet's copy saved before to check, its roll or set still wrong: the sheet is put right in its place
+    var heldEarlier by remember { mutableStateOf<SheetEntity?>(null) }
     // a sheet not saved as one scanned already, kept in case the teacher says it's another
     var skipped by remember { mutableStateOf<OmrReader.Result?>(null) }
     // sheets being saved: nothing more is read until they're in, so the same sheet shown again meanwhile is known
     var saving by remember { mutableIntStateOf(0) }
     engine.paused = held != null
     engine.busy = saving > 0
-    // a sheet just saved, or one scanned already: the frame over the camera marks it once
+    // a sheet just read: the frame over the camera marks it once with a sign, a tick (saved), a round arrow (scanned
+    // already) or a cross (something to put right)
     var pulse by remember { mutableStateOf<ScanPulse?>(null) }
     fun mark(kind: ScanPulse.Kind) { pulse = ScanPulse((pulse?.id ?: 0) + 1, kind) }
     // a sound for each way a sheet goes: one beep saved, two beeps scanned already, a falling tone to put right
@@ -337,7 +340,7 @@ fun OmrScanScreen(vm: AppViewModel, nav: NavController, examId: Long, replace: L
      * nothing to check, so it beeps; [approved]: checked by the teacher here, so it isn't listed to check.
      */
     fun save(r: OmrReader.Result, roll: String, set: String, replacing: SheetEntity? = null, clean: Boolean = false, approved: Boolean = false) {
-        held = null; engine.paused = false
+        held = null; heldEarlier = null; engine.paused = false
         verdict(ScanPhase.READ, ScanEngine.NEXT)
         saving++; engine.busy = true
         vm.saveScan(examId, r, roll, set, replacing, approved) { s ->
@@ -353,17 +356,19 @@ fun OmrScanScreen(vm: AppViewModel, nav: NavController, examId: Long, replace: L
     // the held sheet with the answers the teacher chose for questions with two filled
     fun picked(r: OmrReader.Result) = r.copy(marks = withPicks(r.marks, heldPicks))
     // the held sheet saved as it stands, its roll and set as far as they're right, for the exam to list it to
-    // check: never under a roll another sheet has. False when it can't be kept so.
+    // check: never under a roll another sheet has, and in place of its own copy saved before to check, never beside
+    // it. False when it can't be kept so.
     fun keepHeld(): Boolean {
         val r = held ?: return true
         val bb = bundle
         val roll = bb.rollToKeep(heldRoll, r.roll)
-        if (bb.rollTaken(roll) != null) return false
-        save(picked(r), roll, heldSet.takeIf { bb.setOk(it) } ?: r.set)
+        if (bb.rollTaken(roll, except = heldEarlier?.id) != null) return false
+        save(picked(r), roll, heldSet.takeIf { bb.setOk(it) } ?: r.set, replacing = heldEarlier)
         return true
     }
-    // the held sheet left unsaved, still in view: the frame goes back to plain until the next sheet
-    fun dropHeld() { held = null; engine.paused = false; verdict(ScanPhase.LOOKING, ScanEngine.NOT_SAVED) }
+    // the held sheet left unsaved, still in view: the frame goes back to plain until the next sheet (a copy saved
+    // before to check stays as it was)
+    fun dropHeld() { held = null; heldEarlier = null; engine.paused = false; verdict(ScanPhase.LOOKING, ScanEngine.NOT_SAVED) }
     // going back, or closing the scanner, with a sheet held: kept to check later, or, if its roll is another
     // sheet's, not saved (two sheets never share a roll), and the teacher is told
     fun leaveHeld() {
@@ -375,21 +380,28 @@ fun OmrScanScreen(vm: AppViewModel, nav: NavController, examId: Long, replace: L
     }
     BackHandler(enabled = held != null) { leaveHeld() }
     // saved at once when its roll and set are right, the roll is no other sheet's and it has no two answers to
-    // choose between; otherwise held for the teacher, the screen red (something to put right) or violet (the
-    // same sheet scanned again). [another]: the teacher says it's another student's sheet, so the roll starts
-    // empty, to be typed.
-    fun take(r: OmrReader.Result, another: Boolean = false) {
+    // choose between (see savesAsRead); otherwise held for the teacher, the screen red (something to put right)
+    // or violet (the same sheet scanned again). [another]: the teacher says it's another student's sheet, so the
+    // roll starts empty, to be typed. [earlier]: this same sheet, saved before to check with its roll or set still
+    // wrong: it's put right in that copy's place, never saved beside it.
+    fun take(r: OmrReader.Result, another: Boolean = false, earlier: SheetEntity? = null) {
         val bb = bundle
-        if (!another && bb.rollOk(r.roll) && bb.setOk(r.set) && bb.rollTaken(r.roll) == null && bb.toChoose(r.marks).isEmpty()) {
-            save(r, r.roll, r.set, clean = true)
+        val read = SheetRead.of(r)
+        if (!another && savesAsRead(bb, read, earlier?.id)) {
+            save(r, r.roll, r.set, replacing = earlier, clean = true)
         } else {
             heldRoll = if (!another && r.roll.all(Char::isDigit)) r.roll else ""
             heldSet = if (bb.setOk(r.set)) r.set else ""
             heldPicks = emptyMap()
-            heldLook = if (another) ScanPhase.FIX else heldLookOf(bb, SheetRead.of(r))
+            heldEarlier = earlier
+            heldLook = if (another) ScanPhase.FIX else heldLookOf(bb, read, except = earlier?.id)
             verdict(heldLook, if (heldLook == ScanPhase.AGAIN) ScanEngine.AGAIN_HELD else ScanEngine.FIX)
-            // the sound of what the camera found; none for the teacher's own tap (another student's)
-            if (!another) sound(if (heldLook == ScanPhase.AGAIN) ScanSound.AGAIN else ScanSound.FIX)
+            // the sound and the sign of what the camera found (a cross, or the round arrow); none for the teacher's
+            // own tap (another student's)
+            if (!another) {
+                sound(if (heldLook == ScanPhase.AGAIN) ScanSound.AGAIN else ScanSound.FIX)
+                mark(if (heldLook == ScanPhase.AGAIN) ScanPulse.Kind.AGAIN else ScanPulse.Kind.FIX)
+            }
             typeRoll = another
             held = r; engine.paused = true; last = null
         }
@@ -399,10 +411,17 @@ fun OmrScanScreen(vm: AppViewModel, nav: NavController, examId: Long, replace: L
         if (replace != null) scope.launch {
             if (old == null || replaced) return@launch   // one read replaces the sheet, then the screen closes
             replaced = true
-            // the roll as read now, unless another sheet has it: then the sheet keeps the roll it had
+            // the roll and set as read now; but read as before, they stay as the teacher may have put them right, and
+            // a right one is never swapped for one that isn't (a digit not read, a set the exam doesn't have) or for
+            // a roll another sheet has
             val bb0 = bundle
-            val roll = if (r.roll == old.rollRead || bb0.rollTaken(r.roll, except = old.id) != null) old.roll else r.roll
-            val saved = vm.rescan(old, r, roll)
+            val roll = when {
+                r.roll == old.rollRead || bb0.rollTaken(r.roll, except = old.id) != null -> old.roll
+                !bb0.rollOk(r.roll) && bb0.rollOk(old.roll) -> old.roll
+                else -> r.roll
+            }
+            val set = if (r.set == old.setRead || (!bb0.setOk(r.set) && bb0.setOk(old.setCode))) old.setCode else r.set
+            val saved = vm.rescan(old, r, roll, set)
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             mark(ScanPulse.Kind.SAVED)
             sound(ScanSound.SAVED)
@@ -418,16 +437,18 @@ fun OmrScanScreen(vm: AppViewModel, nav: NavController, examId: Long, replace: L
             val bb = bundle
             // the same roll, set and answers: shown again, not saved again. Two students' sheets look like this
             // only when one has another's roll filled in, or there's no roll to tell them apart (both full marks,
-            // say): the card offers to type the right roll, or with no roll, to save it
+            // say): the card offers to type the right roll, or with no roll, to save it. One saved before to check
+            // whose roll or set is still wrong is held instead, to put right in that copy's place
             val again = bb.alreadyScanned(r.roll, r.set, r.marks)
-            skipped = again?.let { r }
-            if (again != null) {
+            val shown = again?.takeIf { rollAndSetRight(bb, it) }
+            skipped = shown?.let { r }
+            if (shown != null) {
                 val action = if (bb.exam.rollDigits > 0) "It's another student's" else "Save anyway"
-                last = resultCard(bb, again, bb.marks(again)).copy(flag = "Scanned already · not saved again", action = action)
+                last = resultCard(bb, shown, bb.marks(shown)).copy(flag = "Scanned already · not saved again", action = action)
                 verdict(ScanPhase.AGAIN, ScanEngine.AGAIN)
                 sound(ScanSound.AGAIN)
                 mark(ScanPulse.Kind.AGAIN)
-            } else take(r)
+            } else take(r, earlier = again)
         }
     }
 
@@ -484,16 +505,24 @@ fun OmrScanScreen(vm: AppViewModel, nav: NavController, examId: Long, replace: L
             {
                 // a question left with two answers ("Neither") leaves the sheet checked here, so it isn't listed to check
                 val checked = heldPicks.containsValue(NEITHER)
+                // this sheet's copy saved before to check: saving puts it right
+                val copy = heldEarlier
                 SheetCheckPanel(
                     b, SheetRead.of(r), heldRoll, heldSet, onRoll = { heldRoll = it }, onSet = { heldSet = it },
-                    onSave = { save(picked(r), heldRoll, heldSet, approved = checked) },
-                    onReplace = { earlier -> save(picked(r), heldRoll, heldSet, replacing = earlier, approved = checked) },
+                    onSave = { save(picked(r), heldRoll, heldSet, replacing = copy, approved = checked) },
+                    // the sheet with that roll is this student's earlier scan: this one takes its place, and the copy
+                    // saved to check goes, so the sheet isn't in the exam twice
+                    onReplace = { other ->
+                        save(picked(r), heldRoll, heldSet, replacing = other, approved = checked)
+                        if (copy != null && copy.id != other.id) { recent = recent.filter { it.id != copy.id }; vm.deleteSheet(copy) }
+                    },
                     onLater = { keepHeld() },
                     onDiscard = { dropHeld() },
                     typeRoll = typeRoll,
                     look = heldLook,
                     picks = heldPicks,
                     onPick = { q, a -> heldPicks = heldPicks + (q to a) },
+                    earlier = copy,
                 )
             }
         },
@@ -524,46 +553,47 @@ fun ScanOverlay(
 ) {
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         camera()
-
-        // at the guide while looking, on the sheet's corner squares once they're found
-        ScanFrame(phase, corners, frame.width, frame.height, guide, progress, pulse, turn)
         val dot by animateColorAsState(phase.dot, tween(250), label = "dot")
 
-        // clear of the system bars, and of the keyboard while the panel's roll is typed
-        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.ime))) {
-            BoxWithConstraints(Modifier.fillMaxSize().turned(turn)) {
-                // held sideways, the title and the status above the guide, the shutter down the side (see guideOnScreen)
-                val wide = maxWidth > maxHeight
-                if (!wide) {
-                    Column(Modifier.fillMaxSize()) {
-                        TopBar(title, count, status, dot, onClose)
-                        Box(Modifier.weight(1f).fillMaxWidth().padding(16.dp), contentAlignment = Alignment.BottomCenter) {
-                            if (check != null) check()
-                            else Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                if (result != null) { ResultCard(result, Modifier.fillMaxWidth(), onResultAction); Spacer(Modifier.height(20.dp)) }
-                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                    Spacer(Modifier.weight(1f))
-                                    Shutter(sheetFound, onShutter)
-                                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { DoneButton(onClose) }
+        // at the guide while looking, on the sheet's corner squares once they're found; the words and buttons over
+        // it, and a sheet's sign (a tick, a cross) over them all, so the panel never hides it
+        ScanFrame(phase, corners, frame.width, frame.height, guide, progress, pulse, turn) {
+            // clear of the system bars, and of the keyboard while the panel's roll is typed
+            Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.ime))) {
+                BoxWithConstraints(Modifier.fillMaxSize().turned(turn)) {
+                    // held sideways, the title and the status above the guide, the shutter down the side (see guideOnScreen)
+                    val wide = maxWidth > maxHeight
+                    if (!wide) {
+                        Column(Modifier.fillMaxSize()) {
+                            TopBar(title, count, status, dot, onClose)
+                            Box(Modifier.weight(1f).fillMaxWidth().padding(16.dp), contentAlignment = Alignment.BottomCenter) {
+                                if (check != null) check()
+                                else Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    if (result != null) { ResultCard(result, Modifier.fillMaxWidth(), onResultAction); Spacer(Modifier.height(20.dp)) }
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        Spacer(Modifier.weight(1f))
+                                        Shutter(sheetFound, onShutter)
+                                        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { DoneButton(onClose) }
+                                    }
                                 }
                             }
                         }
-                    }
-                } else {
-                    Row(Modifier.fillMaxSize()) {
-                        Column(Modifier.weight(1f).fillMaxHeight()) {
-                            TopBar(title, count, status, dot, onClose)
-                            Box(Modifier.weight(1f).fillMaxWidth().padding(16.dp), contentAlignment = Alignment.BottomStart) {
-                                if (check == null && result != null) ResultCard(result, Modifier.widthIn(max = 440.dp).fillMaxWidth(), onResultAction)
+                    } else {
+                        Row(Modifier.fillMaxSize()) {
+                            Column(Modifier.weight(1f).fillMaxHeight()) {
+                                TopBar(title, count, status, dot, onClose)
+                                Box(Modifier.weight(1f).fillMaxWidth().padding(16.dp), contentAlignment = Alignment.BottomStart) {
+                                    if (check == null && result != null) ResultCard(result, Modifier.widthIn(max = 440.dp).fillMaxWidth(), onResultAction)
+                                }
                             }
-                        }
-                        if (check != null) {
-                            Box(Modifier.fillMaxWidth(0.56f).widthIn(max = 460.dp).fillMaxHeight().padding(12.dp), contentAlignment = Alignment.Center) { check() }
-                        } else {
-                            Column(Modifier.width(SideColumn).fillMaxHeight().padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Spacer(Modifier.weight(1f))
-                                Shutter(sheetFound, onShutter)
-                                Box(Modifier.weight(1f), contentAlignment = Alignment.BottomCenter) { DoneButton(onClose) }
+                            if (check != null) {
+                                Box(Modifier.fillMaxWidth(0.56f).widthIn(max = 460.dp).fillMaxHeight().padding(12.dp), contentAlignment = Alignment.Center) { check() }
+                            } else {
+                                Column(Modifier.width(SideColumn).fillMaxHeight().padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Spacer(Modifier.weight(1f))
+                                    Shutter(sheetFound, onShutter)
+                                    Box(Modifier.weight(1f), contentAlignment = Alignment.BottomCenter) { DoneButton(onClose) }
+                                }
                             }
                         }
                     }

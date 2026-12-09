@@ -32,9 +32,9 @@ object OmrReader {
 
     data class Result(
         val marks: List<Mark>,
-        /** Read roll; "?" where a column was blank or double-filled. */
+        /** Read roll; "?" where a column was blank or had more than one bubble filled. */
         val roll: String,
-        /** "col:d1d2" when two bubbles were filled in one roll column, else "". */
+        /** Each roll column with more than one bubble filled, as "column:digits", comma-separated ("1:25,2:38"); else "". */
         val rollAlt: String,
         val set: String,
         val setAlt: String,
@@ -159,21 +159,22 @@ object OmrReader {
             val paper = (gaps[1] + gaps[2]) / 2
             return if (paper <= 0.02f) 0.0 else (1.0 - bright.disk(p.x, p.y, g.r * 0.6f) / paper).coerceIn(0.0, 1.0)
         }
-        fun marksOf(g: Group) = decide(g.at.map { darkness(g, it) }, eraseRatio)
         val levels = rows.map { g -> g.at.map { darkness(g, it) }.toDoubleArray() }
         val marks = levels.map { decide(it.toList(), eraseRatio) }
 
+        // a roll or set code: "?" for a digit left blank or with more than one bubble filled, and each column with
+        // more than one as "column:digits", comma-separated ("1:25,2:38"), so the teacher is offered what it could be
         fun readDigits(cols: List<Group>): Pair<String, String> {
-            val sb = StringBuilder(); var alt = ""
+            val sb = StringBuilder(); val alts = ArrayList<String>()
             cols.forEachIndexed { col, g ->
-                val mk = marksOf(g)
+                val mk = decideDigit(g.at.map { darkness(g, it) }, eraseRatio)
                 when {
                     mk.v >= 0 -> sb.append(mk.v)
-                    mk.v == Mark.DOUBLE -> { sb.append('?'); if (alt.isEmpty()) alt = "$col:${mk.multi.joinToString("")}" }
+                    mk.v == Mark.DOUBLE -> { sb.append('?'); alts += "$col:${mk.multi.joinToString("")}" }
                     else -> sb.append('?')
                 }
             }
-            return sb.toString() to alt
+            return sb.toString() to alts.joinToString(",")
         }
         val rollCols = sl.rollPanel?.let { idCols.take(it.cols) } ?: emptyList()
         val setCols = sl.setPanel?.let { idCols.takeLast(it.cols) } ?: emptyList()
@@ -490,6 +491,20 @@ object OmrReader {
         val b = order.getOrNull(1) ?: return Mark(a)
         if (d[b] < PRESENT) return Mark(a)
         return if (d[b] < d[a] * eraseRatio) Mark(a, erased = b) else Mark(Mark.DOUBLE, multi = listOf(min(a, b), max(a, b)))
+    }
+
+    /**
+     * A roll or set-code column: as [decide], but a second bubble filled as firmly as a mark ([FILLED] over the
+     * emptiest) is never taken for a rubbed-out one, however much darker the first is. A roll read wrong puts the
+     * marks on another student's name, so a column with more than one bubble filled is left unread for the
+     * teacher, with every bubble filled in [Mark.multi]. A mark as faint as an eraser leaves is still ignored.
+     */
+    fun decideDigit(raw: List<Double>, eraseRatio: Double): Mark {
+        val m = decide(raw, eraseRatio)
+        if (m.v == Mark.BLANK || m.multi.size == raw.size) return m
+        val base = raw.min()
+        val filled = (raw.indices.filter { raw[it] - base >= FILLED } + m.multi).distinct().sorted()
+        return if (filled.size >= 2) Mark(Mark.DOUBLE, multi = filled) else m
     }
 }
 

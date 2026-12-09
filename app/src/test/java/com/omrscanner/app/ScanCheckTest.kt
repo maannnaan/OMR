@@ -1,6 +1,7 @@
 package com.omrscanner.app
 
 import com.omrscanner.app.data.ExamBundle
+import com.omrscanner.app.data.IdIssue
 import com.omrscanner.app.data.db.AnswerKeyEntity
 import com.omrscanner.app.data.db.ExamEntity
 import com.omrscanner.app.data.db.SheetEntity
@@ -8,13 +9,18 @@ import com.omrscanner.app.data.db.StudentEntity
 import com.omrscanner.app.omr.KeyCodec
 import com.omrscanner.app.omr.Mark
 import com.omrscanner.app.omr.MarkCodec
+import com.omrscanner.app.omr.OmrReader
 import com.omrscanner.app.ui.scan.NEITHER
 import com.omrscanner.app.ui.scan.ScanPhase
 import com.omrscanner.app.ui.scan.ScanSound
 import com.omrscanner.app.ui.scan.SheetRead
+import com.omrscanner.app.ui.scan.bubbleChoices
+import com.omrscanner.app.ui.scan.filledWords
 import com.omrscanner.app.ui.scan.heldLookOf
 import com.omrscanner.app.ui.scan.heldWay
-import com.omrscanner.app.ui.scan.twoBubbleChoices
+import com.omrscanner.app.ui.scan.orList
+import com.omrscanner.app.ui.scan.rollAndSetRight
+import com.omrscanner.app.ui.scan.savesAsRead
 import com.omrscanner.app.ui.scan.wavBytes
 import com.omrscanner.app.ui.scan.withPicks
 import org.junit.Assert.assertEquals
@@ -147,17 +153,103 @@ class ScanCheckTest {
 
     /**
      * A sheet held on the scan screen shows violet when it's the same sheet scanned again (its roll's earlier scan
-     * has the same answers, or a few read differently), red when something on it is to be put right.
+     * has the same answers, or a few read differently), red when something on it is to be put right: a set to put
+     * right is red even on the same sheet scanned again.
      */
     @Test fun aSheetScannedAgainIsVioletAndOneToPutRightIsRed() {
         fun look(roll: String, set: String = "101", marks: List<Mark> = answers) = heldLookOf(b, SheetRead(roll, "", set, "", marks))
         assertEquals(ScanPhase.AGAIN, look("001"))
         assertEquals("one read differently", ScanPhase.AGAIN, look("001", marks = answers.toMutableList().also { it[3] = Mark(3) }))
-        assertEquals("a roll not on the list", ScanPhase.FIX, look("009"))
         assertEquals("a digit not read", ScanPhase.FIX, look("0?1"))
         assertEquals("a set not read", ScanPhase.FIX, look("002", set = "1?1"))
+        assertEquals("a set not read, on the same sheet scanned again", ScanPhase.FIX, look("001", set = "1?1"))
+        assertEquals("a set the exam doesn't have, on the same sheet", ScanPhase.FIX, look("001", set = "105"))
         val other = listOf(Mark(3), Mark(0), Mark(1), Mark(2), Mark(2))
         assertEquals("every answer differs: another student's, with this roll", ScanPhase.FIX, look("001", marks = other))
+    }
+
+    /**
+     * A roll or set-code column with a second bubble filled is never read as the darker digit alone, however much
+     * lighter the second: the digit is left unread, every filled one offered. A mark as faint as an eraser leaves
+     * is still ignored, and an answer keeps the Rubbed-out marks setting.
+     */
+    @Test fun aSecondBubbleFilledInARollOrSetColumnLeavesTheDigitUnread() {
+        fun col(vararg filled: Pair<Int, Double>) = List(10) { d -> filled.firstOrNull { it.first == d }?.second ?: 0.04 }
+        val firmAndLighter = col(1 to 0.85, 3 to 0.40)
+        assertEquals(Mark(Mark.DOUBLE, listOf(1, 3)), OmrReader.decideDigit(firmAndLighter, 0.55))
+        assertEquals("on a question, the lighter is rubbed out", Mark(1, erased = 3), OmrReader.decide(firmAndLighter, 0.55))
+        assertEquals("rubbed out", Mark(1, erased = 3), OmrReader.decideDigit(col(1 to 0.85, 3 to 0.20), 0.55))
+        assertEquals("three filled", Mark(Mark.DOUBLE, listOf(1, 3, 6)), OmrReader.decideDigit(col(1 to 0.85, 3 to 0.40, 6 to 0.70), 0.55))
+        assertEquals("two alike", Mark(Mark.DOUBLE, listOf(2, 5)), OmrReader.decideDigit(col(2 to 0.80, 5 to 0.75), 0.55))
+        assertEquals("one", Mark(4), OmrReader.decideDigit(col(4 to 0.70), 0.55))
+        assertEquals("none", Mark(Mark.BLANK), OmrReader.decideDigit(col(), 0.55))
+        assertEquals("every bubble", Mark(Mark.DOUBLE, (0..9).toList()), OmrReader.decideDigit(List(10) { 0.6 }, 0.55))
+    }
+
+    /**
+     * Every roll or set filled wrong holds the sheet, red, with the panel open: more than one bubble or none in a
+     * column, a set the exam doesn't have, another student's roll. One filled right is saved at once.
+     */
+    @Test fun everyRollOrSetFilledWrongIsHeld() {
+        fun read(roll: String, set: String = "102", rollAlt: String = "", setAlt: String = "", marks: List<Mark> = answers) =
+            SheetRead(roll, rollAlt, set, setAlt, marks)
+        assertTrue("filled right", savesAsRead(b, read("002")))
+        assertTrue("a roll not on the class list, read in full", savesAsRead(b, read("075")))
+        mapOf(
+            "two bubbles in a roll column" to read("0?2", rollAlt = "1:07"),
+            "a roll column left blank" to read("0?2"),
+            "two bubbles in a set column" to read("002", set = "1?2", setAlt = "1:03"),
+            "a set column left blank" to read("002", set = "1?2"),
+            "a set the exam doesn't have" to read("002", set = "105"),
+            "another student's roll" to read("001", marks = listOf(Mark(3), Mark(0), Mark(1), Mark(2), Mark(2))),
+        ).forEach { (what, r) ->
+            assertFalse("$what: held", savesAsRead(b, r))
+            assertEquals("$what: red", ScanPhase.FIX, heldLookOf(b, r))
+        }
+    }
+
+    /**
+     * A sheet saved to check with its roll or set still wrong, scanned again, isn't shown as scanned already: it's
+     * held, red, to be put right in that copy's place, never saved beside it. Put right, it's scanned already.
+     */
+    @Test fun aSheetSavedToCheckIsHeldAgainWhenScannedAgain() {
+        val toCheck = SheetEntity(id = 9, examId = 1, rollRead = "0?2", roll = "0?2", rollAlt = "1:07", setRead = "102", setCode = "102", marks = MarkCodec.encode(answers))
+        val withIt = b.copy(sheets = listOf(first, toCheck))
+        val again = SheetRead("0?2", "1:07", "102", "", answers)
+        assertEquals(9L, withIt.alreadyScanned(again.roll, again.set, again.marks)?.id)
+        assertFalse("its roll is still wrong", rollAndSetRight(withIt, toCheck))
+        assertFalse(savesAsRead(withIt, again, earlier = 9))
+        assertEquals(ScanPhase.FIX, heldLookOf(withIt, again, except = 9))
+        assertTrue("put right", rollAndSetRight(withIt, toCheck.copy(roll = "002")))
+
+        // a set still wrong under a right roll: red, though the copy has that roll
+        val setToCheck = first.copy(id = 10, rollRead = "002", roll = "002", setRead = "1?2", setCode = "1?2", setAlt = "1:03")
+        val withSet = b.copy(sheets = listOf(first, setToCheck))
+        val setAgain = SheetRead("002", "", "1?2", "1:03", answers)
+        assertFalse(rollAndSetRight(withSet, setToCheck))
+        assertFalse(savesAsRead(withSet, setAgain, earlier = 10))
+        assertEquals(ScanPhase.FIX, heldLookOf(withSet, setAgain, except = 10))
+        assertNull("its own copy doesn't take the roll", withSet.rollTaken("002", except = 10))
+    }
+
+    /**
+     * A roll number can be anything, not just the 001, 002… a class list made here counts up to: one read in full
+     * is a student's, named from the list when it's on it, else by its number. An exam from a Lecturer.bd paper takes
+     * only its own students' rolls, as that website does.
+     */
+    @Test fun anyRollReadInFullIsAStudents() {
+        assertEquals("Rahim Uddin", b.student("001")?.name)
+        assertEquals("Roll 075", b.student("075")?.name)
+        assertNull("a digit not read", b.student("07?"))
+        assertNull("too few digits", b.student("75"))
+        val roll075 = first.copy(id = 8, rollRead = "075", roll = "075")
+        val with075 = b.copy(sheets = listOf(first, roll075))
+        assertNull("nothing to check", with075.idIssue(roll075))
+        assertEquals("Roll 075", with075.nameOf(roll075))
+        val lecturer = with075.copy(exam = exam.copy(remotePaperId = "paper-1"))
+        assertTrue(lecturer.rollOk("001"))
+        assertFalse("not on the paper's list", lecturer.rollOk("075"))
+        assertEquals(IdIssue.ROLL_MISSING, lecturer.idIssue(roll075))
     }
 
     @Test fun anAnswerTheTeacherFixedReadsTheSameScannedAgain() {
@@ -173,7 +265,7 @@ class ScanCheckTest {
 
     @Test fun rollsAndSets() {
         assertTrue(b.rollOk("002"))
-        assertFalse("not on the list", b.rollOk("009"))
+        assertTrue("not on the class list, but read in full", b.rollOk("009"))
         assertFalse("not read in full", b.rollOk("0?2"))
         assertEquals(7L, b.sheetWithRoll("001")?.id)
         assertNull("its own roll", b.sheetWithRoll("001", except = 7))
@@ -196,11 +288,22 @@ class ScanCheckTest {
         assertNull("no roll to share", bare.sheetWithRoll(""))
     }
 
-    @Test fun twoBubblesInAColumnGiveTwoCodes() {
-        assertEquals(listOf("013", "023"), twoBubbleChoices("0?3", "1:12"))
-        assertEquals("another column can't be read either", emptyList<String>(), twoBubbleChoices("??3", "1:12"))
-        assertEquals(emptyList<String>(), twoBubbleChoices("003", ""))
-        assertEquals(emptyList<String>(), twoBubbleChoices("0?3", "7:12"))
+    /** The codes columns with more than one bubble filled could make: every way of taking one digit in each. */
+    @Test fun bubblesFilledInAColumnGiveTheCodesTheyCouldBe() {
+        assertEquals(listOf("013", "023"), bubbleChoices("0?3", "1:12"))
+        assertEquals("three filled", listOf("023", "053", "083"), bubbleChoices("0?3", "1:258"))
+        assertEquals("two columns", listOf("413", "423", "513", "523"), bubbleChoices("??3", "0:45,1:12"))
+        assertEquals("another column can't be read either", emptyList<String>(), bubbleChoices("??3", "1:12"))
+        assertEquals(emptyList<String>(), bubbleChoices("003", ""))
+        assertEquals(emptyList<String>(), bubbleChoices("0?3", "7:12"))
+        assertEquals("not where the roll has its ?", emptyList<String>(), bubbleChoices("013", "1:12"))
+        val all = "0123456789"
+        assertEquals("every bubble in three columns: too many to help", emptyList<String>(), bubbleChoices("???", "0:$all,1:$all,2:$all"))
+        assertEquals("Two bubbles are", filledWords("1:12"))
+        assertEquals("More than one bubble is", filledWords("1:258"))
+        assertEquals("More than one bubble is", filledWords("0:45,1:12"))
+        assertEquals("013 or 023", orList(listOf("013", "023")))
+        assertEquals("023, 053 or 083", orList(listOf("023", "053", "083")))
     }
 
     @Test fun theWayThePhoneIsHeldChangesOnlyPastHalfway() {

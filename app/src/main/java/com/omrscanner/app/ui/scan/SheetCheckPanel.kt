@@ -63,14 +63,28 @@ data class SheetRead(val roll: String, val rollAlt: String, val set: String, val
 }
 
 /**
- * The codes [read] could be when one of its columns has two bubbles filled ([alt]: "column:digits", as the
- * reader gives it): one for each digit. Only ones read in full.
+ * The codes [read] could be where its columns have more than one bubble filled ([alt]: "column:digits" for each,
+ * comma-separated, as the reader gives it; a sheet saved by app 1.8.3 or before has one): every way of taking one
+ * digit in each. Only ones read in full; none if [alt] doesn't fit [read], or they're too many to be any help.
  */
-fun twoBubbleChoices(read: String, alt: String): List<String> {
-    val col = alt.substringBefore(':', "").toIntOrNull() ?: return emptyList()
-    if (col !in read.indices || read[col] != '?') return emptyList()
-    return alt.substringAfter(':').map { d -> read.substring(0, col) + d + read.substring(col + 1) }.filter { c -> c.all(Char::isDigit) }
+fun bubbleChoices(read: String, alt: String): List<String> {
+    if (alt.isEmpty()) return emptyList()
+    var codes = listOf(read)
+    for (entry in alt.split(',')) {
+        val col = entry.substringBefore(':', "").toIntOrNull() ?: return emptyList()
+        if (col !in read.indices || read[col] != '?') return emptyList()
+        codes = codes.flatMap { c -> entry.substringAfter(':').map { d -> c.substring(0, col) + d + c.substring(col + 1) } }
+        if (codes.size > 100) return emptyList()
+    }
+    return codes.filter { c -> c.all(Char::isDigit) }
 }
+
+/** What [alt] says was filled: "Two bubbles are" (one column, two bubbles), else "More than one bubble is". */
+fun filledWords(alt: String): String =
+    if (!alt.contains(',') && alt.substringAfter(':').length == 2) "Two bubbles are" else "More than one bubble is"
+
+/** "021 or 023", "021, 023 or 028". */
+fun orList(v: List<String>): String = if (v.size <= 2) v.joinToString(" or ") else v.dropLast(1).joinToString(", ") + " or " + v.last()
 
 /** A question with two answers left as it is: neither counts (no marks for it), and the sheet is checked. */
 const val NEITHER = Mark.DOUBLE
@@ -83,12 +97,27 @@ fun withPicks(marks: List<Mark>, picks: Map<Int, Int>): List<Mark> =
 const val SAME_SHEET = 3
 
 /**
+ * Whether a sheet just read is saved as it is: its roll read in full (one bubble in each column) and no other
+ * sheet's, its set one of the exam's, and no two answers to choose between. Otherwise it's held for the teacher,
+ * the panel open. [earlier]: this same sheet, saved before to check, whose place it would take.
+ */
+fun savesAsRead(b: ExamBundle, read: SheetRead, earlier: Long? = null): Boolean =
+    b.rollOk(read.roll) && b.setOk(read.set) && b.rollTaken(read.roll, except = earlier) == null && b.toChoose(read.marks).isEmpty()
+
+/** Whether a saved sheet's roll and set are right as they stand: a roll read in full that no other sheet has, and one of the exam's sets. */
+fun rollAndSetRight(b: ExamBundle, s: SheetEntity): Boolean =
+    b.rollOk(s.roll) && b.setOk(s.setCode) && b.rollTaken(s.roll, except = s.id) == null
+
+/**
  * How a sheet held back from saving shows over the camera: violet ([ScanPhase.AGAIN]) when its roll's earlier
  * scan is this same sheet (the same answers, or a few read differently), red ([ScanPhase.FIX]) when something on
- * it is to be put right: its roll or set, a question with two answers to choose between, or another student's roll.
+ * it is to be put right: its roll or set, a question with two answers to choose between, or another student's
+ * roll. A set to put right is red even on the same sheet scanned again: it's put right before it replaces that
+ * scan. [except]: this same sheet's copy saved before to check, which isn't another scan of it.
  */
-fun heldLookOf(b: ExamBundle, read: SheetRead): ScanPhase {
-    val earlier = if (b.rollOk(read.roll)) b.rollTaken(read.roll) else null
+fun heldLookOf(b: ExamBundle, read: SheetRead, except: Long? = null): ScanPhase {
+    if (!b.setOk(read.set)) return ScanPhase.FIX
+    val earlier = if (b.rollOk(read.roll)) b.rollTaken(read.roll, except) else null
     return if (earlier != null && b.answersDiffer(read.marks, b.marks(earlier)) <= SAME_SHEET) ScanPhase.AGAIN else ScanPhase.FIX
 }
 
@@ -99,7 +128,8 @@ fun heldLookOf(b: ExamBundle, read: SheetRead): ScanPhase {
  * this one's, the panel offers to replace that scan (the same student scanned again) or to change the roll
  * (another student's sheet), the likelier first, and it can't be saved beside the other.
  * [roll], [set] and [picks]: as the teacher has them now. [look]: its colour, as the screen has it (see [heldLookOf]).
- * [typeRoll]: the roll box opens with the keyboard.
+ * [typeRoll]: the roll box opens with the keyboard. [earlier]: this same sheet, saved before to check with its roll
+ * or set still wrong: saving puts this reading in its place, so it's no other sheet whose roll this one has.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -111,18 +141,19 @@ fun SheetCheckPanel(
     look: ScanPhase = ScanPhase.FIX,
     picks: Map<Int, Int> = emptyMap(),
     onPick: (question: Int, answer: Int) -> Unit = { _, _ -> },
+    earlier: SheetEntity? = null,
 ) {
     // what the panel asks for is settled by what was read, so a field doesn't vanish while it's being typed in
-    val askRoll = b.exam.rollDigits > 0 && (!b.rollOk(read.roll) || b.sheetWithRoll(read.roll) != null)
+    val askRoll = b.exam.rollDigits > 0 && (!b.rollOk(read.roll) || b.sheetWithRoll(read.roll, except = earlier?.id) != null)
     val askSet = !b.setOk(read.set)
     val choose = b.toChoose(read.marks)
     val chosen = choose.all { it in picks }
     val student = b.student(roll)
     val rollOk = b.rollOk(roll)
     val setOk = b.setOk(set)
-    val taken = if (rollOk) b.sheetWithRoll(roll) else null
+    val taken = if (rollOk) b.sheetWithRoll(roll, except = earlier?.id) else null
     // saved to check later only under a roll no other sheet has
-    val canLater = b.rollTaken(b.rollToKeep(roll, read.roll)) == null
+    val canLater = b.rollTaken(b.rollToKeep(roll, read.roll), except = earlier?.id) == null
     val points = if (setOk) b.points(withPicks(read.marks, picks), b.key(set)) else null
     fun nameOf(st: StudentEntity) = st.name.ifBlank { "Roll ${st.roll}" }
     val focus = remember { FocusRequester() }
@@ -142,7 +173,7 @@ fun SheetCheckPanel(
                 val known = listOfNotNull(
                     student?.let { "Roll $roll · ${nameOf(it)}" }.takeIf { !askRoll && b.exam.rollDigits > 0 },
                     "Set $set".takeIf { !askSet && b.exam.setCode },
-                    "Not saved yet",
+                    if (earlier != null) "Saved earlier to check" else "Not saved yet",
                 )
                 Text(known.joinToString(" · "), color = Muted, fontSize = 14.sp)
             }
@@ -151,14 +182,16 @@ fun SheetCheckPanel(
 
         if (askRoll) {
             val digits = b.students.firstOrNull()?.roll?.length ?: b.exam.rollDigits
-            val two = twoBubbleChoices(read.roll, read.rollAlt)
+            val two = bubbleChoices(read.roll, read.rollAlt)
             OutlinedTextField(
                 value = roll, onValueChange = { onRoll(it.filter(Char::isDigit).take(digits)) }, label = { Text("Roll") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
                 colors = fieldColors(), shape = RoundedCornerShape(12.dp), modifier = Modifier.padding(top = 14.dp).fillMaxWidth().focusRequester(focus),
             )
             val (note, tone) = when {
-                roll.isEmpty() && two.isNotEmpty() -> "Two bubbles are filled: it could be ${two.joinToString(" or ")}" to Warn
+                roll.isEmpty() && two.size in 2..4 -> "${filledWords(read.rollAlt)} filled: it could be ${orList(two)}" to Warn
+                roll.isEmpty() && read.rollAlt.isNotEmpty() ->
+                    "${filledWords(read.rollAlt)} filled in the roll (read as ${read.roll}). Check the roll written above the bubbles" to Warn
                 roll.isEmpty() && read.roll.contains('?') -> "Read as ${read.roll}: a digit couldn't be read" to Warn
                 roll.length < digits -> "Enter $digits digits" to Muted
                 student == null -> "Roll $roll isn't on the student list" to Bad
@@ -166,13 +199,19 @@ fun SheetCheckPanel(
                 else -> "✓ ${nameOf(student)}" to Brand
             }
             Text(note, color = tone, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 6.dp))
-            // the rolls two filled bubbles make, then the students not scanned yet, the ones most like what was read first
+            // the rolls the filled bubbles make (of many, those on the class list), then the students not scanned yet,
+            // the ones most like what was read first
             fun alike(r: String) = r.indices.count { i -> read.roll.getOrNull(i) == r[i] }
-            val choices = (two.mapNotNull { b.student(it) } + b.unmatched.sortedWith(compareByDescending<StudentEntity> { alike(it.roll) }.thenBy { it.roll }))
+            val made = if (two.size <= 4) two else two.filter { r -> b.students.any { it.roll == r } }
+            val choices = (made.mapNotNull { b.student(it) } + b.unmatched.sortedWith(compareByDescending<StudentEntity> { alike(it.roll) }.thenBy { it.roll }))
                 .distinctBy { it.roll }.take(12)
             if (choices.isNotEmpty()) {
                 LazyRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(choices) { st -> Chip("${st.roll} · ${st.name.substringBefore(' ')}", roll == st.roll, { onRoll(st.roll) }) }
+                    items(choices) { st ->
+                        // a student on the class list with their name; any other roll by its number alone
+                        val listed = b.students.any { it.roll == st.roll }
+                        Chip(if (listed) "${st.roll} · ${st.name.substringBefore(' ')}" else st.roll, roll == st.roll, { onRoll(st.roll) })
+                    }
                 }
             }
         }
@@ -184,7 +223,7 @@ fun SheetCheckPanel(
                 fun pointsFor(code: String) = b.points(read.marks, b.key(code))
                 // the sets it could be (two filled bubbles give two; a blank digit, any), the one giving the most marks first
                 val pattern = Regex("^" + read.set.replace("?", "\\d") + "$")
-                val likely = twoBubbleChoices(read.set, read.setAlt).filter { b.key(it) != null }.ifEmpty { b.sets.filter { pattern.matches(it) } }
+                val likely = bubbleChoices(read.set, read.setAlt).filter { b.key(it) != null }.ifEmpty { b.sets.filter { pattern.matches(it) } }
                 val shown = (likely.sortedByDescending { pointsFor(it) ?: 0.0 } + b.sets).distinct().take(6)
                 FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     shown.forEach { code -> Chip("$code · ${b.scoreText(pointsFor(code))}", set == code, { onSet(code) }) }
@@ -193,9 +232,13 @@ fun SheetCheckPanel(
             } else {
                 SetField(set, digits, "Set code", onSet)
             }
+            val codes = bubbleChoices(read.set, read.setAlt)
             val note = when {
                 setOk -> null
-                set.isEmpty() && read.set.contains('?') && read.setAlt.isNotEmpty() -> "Two bubbles are filled in the set code (${read.set}). Check the question paper." to Warn
+                set.isEmpty() && read.set.contains('?') && read.setAlt.isNotEmpty() -> (
+                    if (codes.size in 2..4) "${filledWords(read.setAlt)} filled in the set code: it could be ${orList(codes)}. Check the question paper."
+                    else "${filledWords(read.setAlt)} filled in the set code (${read.set}). Check the question paper."
+                    ) to Warn
                 set.isEmpty() && read.set.contains('?') -> "The set code couldn't be read (${read.set}). Check the question paper." to Warn
                 set.isEmpty() -> "This exam has no set ${read.set}. Check the question paper." to Warn
                 set.length < digits -> "Enter $digits digits" to Muted

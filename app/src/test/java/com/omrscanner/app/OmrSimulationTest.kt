@@ -92,6 +92,26 @@ class OmrSimulationTest {
         assertTrue("too many refused: ${tally.summary()}", tally.readShare("normal") >= 0.9)
     }
 
+    /**
+     * A roll or set-code column with a second bubble filled, about half as dark as its digit (a slip, or a change
+     * of mind not rubbed out), never reads as the darker digit alone: a wrong roll would put the marks on another
+     * student's name. The digit is left unread ("?") with both digits offered, so the scan screen holds the sheet
+     * for the teacher to put right.
+     */
+    @Test fun aSecondBubbleInARollOrSetColumnIsNeverMissed() {
+        val tally = Tally("a second, lighter bubble in a roll and a set-code column")
+        layouts.forEachIndexed { li, (name, layout) ->
+            if (only != null && name.replace("×", "x") != only) return@forEachIndexed
+            if (layout.rollDigits == 0 && !layout.setCode) return@forEachIndexed
+            repeat(perCase * 2) { i ->
+                tally.add(name, trial(layout, layout, 2, Conditions.normal(Random(9100L * li + i)), Random(37L * li + i), "$name-two$i", second = true))
+            }
+        }
+        tally.report()
+        assertEquals("a column with two bubbles read wrong", 0, tally.wrong)
+        assertTrue("too many refused: ${tally.summary()}", tally.readShare("normal") >= 0.9)
+    }
+
     @Test fun sheetsPrintedBeforeStillRead() {
         val tally = Tally("full-page sheet (design 1)")
         layouts.take(4).forEachIndexed { li, (name, layout) ->
@@ -143,11 +163,12 @@ class OmrSimulationTest {
 
     /**
      * Prints [printed] in [design], fills it in, photographs it in [c], and reads the photo for an exam laid
-     * out as [exam]. Right means every answer, the roll and the set code came out as marked.
+     * out as [exam]. Right means every answer, the roll and the set code came out as marked. [second]: a roll
+     * and a set-code column each get a second, lighter bubble filled (see [Filled.make]).
      */
-    private fun trial(printed: Layout, exam: Layout, design: Int, c: Conditions, rnd: Random, name: String): Trial {
+    private fun trial(printed: Layout, exam: Layout, design: Int, c: Conditions, rnd: Random, name: String, second: Boolean = false): Trial {
         val tag = name.replace("×", "x").replace(Regex("[^A-Za-z0-9-]"), "_")
-        val sheet = Filled.make(printed.copy(version = design), rnd, ::page)
+        val sheet = Filled.make(printed.copy(version = design), rnd, ::page, second)
         val cam = Camera(c, SheetLayout(printed.copy(version = design)).height.toDouble())
         val frame = cam.photograph(sheet.page, rnd)
         try {
@@ -301,8 +322,11 @@ class OmrSimulationTest {
     }
 }
 
-/** A filled-in sheet: the page as grey pixels, and what the student truly marked. */
-private class Filled(val page: Mat, val marks: List<Mark>, val roll: String, val set: String) {
+/**
+ * A filled-in sheet: the page as grey pixels, and what the student truly marked. [roll] and [set] as they should
+ * read: "?" for a column with two bubbles filled, which [rollAlt] and [setAlt] give as the reader should ("1:25").
+ */
+private class Filled(val page: Mat, val marks: List<Mark>, val roll: String, val set: String, val rollAlt: String = "", val setAlt: String = "") {
 
     /** What the reader got wrong, if anything. */
     fun differences(r: OmrReader.Reading.Sheet, l: Layout): List<String> {
@@ -316,15 +340,21 @@ private class Filled(val page: Mat, val marks: List<Mark>, val roll: String, val
             if (!same) d += "Q${q + 1}: marked ${show(t)}, read ${show(m)}"
         }
         if (r.roll != roll) d += "roll $roll read ${r.roll}"
+        if (r.rollAlt != rollAlt) d += "roll's two bubbles $rollAlt read as ${r.rollAlt.ifEmpty { "none" }}"
         val wantSet = if (l.setCode) set else NO_SET
         if (r.set != wantSet) d += "set $wantSet read ${r.set}"
+        if (l.setCode && r.setAlt != setAlt) d += "set's two bubbles $setAlt read as ${r.setAlt.ifEmpty { "none" }}"
         return d
     }
 
     private fun show(m: Mark) = when (m.v) { Mark.BLANK -> "blank"; Mark.DOUBLE -> "double ${m.multi}"; else -> "${m.v}" }
 
     companion object {
-        fun make(l: Layout, rnd: Random, page: (Layout) -> ByteArray): Filled {
+        /**
+         * [second]: one roll column and one set-code column also get a second bubble filled, about half as dark
+         * as the digit's (a slip, or a change of mind not rubbed out), so each should read "?" with both digits.
+         */
+        fun make(l: Layout, rnd: Random, page: (Layout) -> ByteArray, second: Boolean = false): Filled {
             val sl = SheetLayout(l)
             val px = page(l).copyOf()
             val pen = Pen(px, rnd)
@@ -347,17 +377,25 @@ private class Filled(val page: Mat, val marks: List<Mark>, val roll: String, val
                     else -> { (0 until l.options).forEach { pen.fill(b(it), sl.bubbleR) }; Mark(Mark.DOUBLE, multi = (0 until l.options).toList()) }
                 }
             }
-            fun digits(p: SheetLayout.Panel?, fixed: String? = null): String {
-                if (p == null) return ""
+            /** Fills in a code: what it should read as, and its column with two bubbles as the reader gives it ("" if none). */
+            fun digits(p: SheetLayout.Panel?, fixed: String? = null): Pair<String, String> {
+                if (p == null) return "" to ""
                 val s = fixed ?: (1..p.cols).map { rnd.nextInt(10) }.joinToString("")
+                val two = if (second) rnd.nextInt(p.cols) else -1
                 s.forEachIndexed { col, ch ->
-                    pen.fill(sl.idBubble(p, col, ch - '0'), sl.idBubbleR)
+                    // the column with two bubbles: its digit firmly filled, so the second is clearly the lighter
+                    if (col == two) pen.fill(sl.idBubble(p, col, ch - '0'), sl.idBubbleR, 0.88 + rnd.nextDouble() * 0.07)
+                    else pen.fill(sl.idBubble(p, col, ch - '0'), sl.idBubbleR)
                     pen.writeDigit(sl.writeBox(p, col))
                 }
-                return s
+                if (two < 0) return s to ""
+                val d = s[two] - '0'
+                val other = (d + 1 + rnd.nextInt(9)) % 10
+                pen.fill(sl.idBubble(p, two, other), sl.idBubbleR, 0.45 + rnd.nextDouble() * 0.12)
+                return s.replaceRange(two, two + 1, "?") to "$two:${min(d, other)}${max(d, other)}"
             }
-            val roll = digits(sl.rollPanel)
-            val set = digits(sl.setPanel, listOf("101", "102", "103", "104", "001", "002")[rnd.nextInt(6)])
+            val (roll, rollAlt) = digits(sl.rollPanel)
+            val (set, setAlt) = digits(sl.setPanel, listOf("101", "102", "103", "104", "001", "002")[rnd.nextInt(6)])
             val mat = Mat(OmrSimulationTest.PAGE_H, OmrSimulationTest.PAGE_W, CvType.CV_8UC1)
             mat.put(0, 0, px)
             if (l.nameFields) {
@@ -366,7 +404,7 @@ private class Filled(val page: Mat, val marks: List<Mark>, val roll: String, val
             }
             // the optics soften the print a little before the sensor sees it
             Imgproc.GaussianBlur(mat, mat, Size(0.0, 0.0), 0.8)
-            return Filled(mat, marks, roll, if (l.setCode) set else NO_SET)
+            return Filled(mat, marks, roll, if (l.setCode) set else NO_SET, rollAlt, setAlt)
         }
     }
 }
