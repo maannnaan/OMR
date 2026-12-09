@@ -8,14 +8,17 @@ import androidx.lifecycle.viewModelScope
 import com.omrscanner.app.OmrApp
 import com.omrscanner.app.data.DocWithPages
 import com.omrscanner.app.data.ExamBundle
+import com.omrscanner.app.data.ExamChoices
 import com.omrscanner.app.data.ResultSheet
 import com.omrscanner.app.data.ResultSheetPdf
+import com.omrscanner.app.data.StudentLines
 import com.omrscanner.app.data.bank.Paper
 import com.omrscanner.app.data.bank.PaperSummary
 import com.omrscanner.app.data.db.DocPageEntity
 import com.omrscanner.app.data.db.DocumentEntity
 import com.omrscanner.app.data.db.ExamEntity
 import com.omrscanner.app.data.db.SheetEntity
+import com.omrscanner.app.data.db.StudentEntity
 import com.omrscanner.app.data.lecturer.LecturerException
 import com.omrscanner.app.data.lecturer.UploadSheet
 import com.omrscanner.app.data.pythagoras.PythagorasException
@@ -72,13 +75,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ── exams ───────────────────────────────────────────────
     /**
-     * A new exam made here: students numbered 1, 2, 3… and one answer key per set (set codes 101, 102…;
-     * one set needs no set-code grid on the sheet). The sheet's look can still change before printing.
+     * A new exam made here, with one answer key per set (set codes 101, 102…; one set needs no set-code grid on
+     * the sheet): its students numbered 1, 2, 3…, or [copyFrom]'s class list, rolls and names. Make an exam
+     * starts from these choices next time. The sheet's look can still change before printing.
      */
-    fun createExam(title: String, questions: Int, options: Int, labels: String, students: Int, sets: Int, onCreated: (Long) -> Unit) = io {
+    fun createExam(
+        title: String, questions: Int, options: Int, labels: String, students: Int, sets: Int, copyFrom: List<StudentEntity>? = null,
+        onCreated: (Long) -> Unit,
+    ) = io {
         val date = SimpleDateFormat("d MMM", Locale.getDefault()).format(Date())
-        val exam = ExamEntity.draft(title, questions, options, labels, students, sets, settings.schoolName, date)
-        val id = c.exams.create(exam, List(students) { "Student ${it + 1}" }, List(sets) { (101 + it).toString() })
+        val draft = ExamEntity.draft(title, questions, options, labels, students, sets, settings.schoolName, date)
+        val (exam, list) = if (copyFrom != null) {
+            val (digits, copied) = StudentLines.copyOf(copyFrom)
+            draft.copy(rollDigits = digits) to copied
+        } else draft to List(students) { i -> (i + 1).toString().padStart(draft.rollDigits, '0') to "Student ${i + 1}" }
+        val id = c.exams.create(exam, list, List(sets) { (101 + it).toString() })
+        settings.lastExam = ExamChoices(questions, options, labels, sets, list.size)
         onCreated(id)
     }
 
@@ -86,7 +98,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val bankAvailable: Boolean get() = settings.lecturerSignedIn || settings.bankUrl.startsWith("http")
     fun updateExam(exam: ExamEntity) = io { c.exams.update(exam) }
     fun deleteExam(id: Long) = io { c.exams.delete(id); toast("Exam deleted") }
-    fun setStudents(b: ExamBundle, names: List<String>) = io { c.exams.setStudents(b.exam.id, b.exam.rollDigits, names); toast("${names.size} students saved") }
+    /** The exam's class list as the teacher typed or pasted it (see [StudentLines]): roll and name, in order. */
+    fun setStudents(b: ExamBundle, students: List<Pair<String, String>>) = io {
+        c.exams.setStudents(b.exam.id, students); toast("${plural(students.size, "student")} saved")
+    }
 
     /** Key answers are saved one after another, in the order they were tapped. */
     private val keyWrites = Mutex()

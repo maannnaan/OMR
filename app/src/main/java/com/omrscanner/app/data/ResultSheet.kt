@@ -56,13 +56,12 @@ data class ResultSheet(
                 val p = b.points(marks, key) ?: return@mapNotNull null
                 Triple(s, t, p)
             }
-            val scores = marked.map { it.third }
             val names = b.students.associate { it.roll to it.name.trim() }
             val lines = marked.map { (s, t, p) ->
                 ResultLine(
                     roll = s.roll, name = names[s.roll].orEmpty(),
                     right = t.right, wrong = t.wrong, blank = t.blank, multi = t.multi,
-                    score = p, position = 1 + scores.count { it > p },
+                    score = p, position = b.positions.getValue(s.id),
                 )
             }
             // rolls in number order; one not read in full ("02?") after them

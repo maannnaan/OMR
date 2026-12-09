@@ -82,6 +82,12 @@ class ResultSheetTest {
         assertEquals(listOf("010", "002", "02?", "001", "003"), s.rolls())
     }
 
+    /** The exam's results list shows the same places as the result sheet; a sheet waiting for its key has none. */
+    @Test fun everyMarkedSheetHasItsPlace() {
+        assertEquals(mapOf(1L to 1, 2L to 2, 5L to 2, 3L to 4, 4L to 5), b.positions)
+        assertTrue(b.copy(keyRows = emptyList()).positions.isEmpty())
+    }
+
     @Test fun byRollIsInNumberOrderWithUnreadRollsLast() {
         val more = b.copy(sheets = sheets + sheet(7, "9", "ABCD") + sheet(8, "100", "----"))
         assertEquals(listOf("001", "002", "003", "9", "010", "100", "02?"), ResultSheet.of(more, false, "", "").rolls())

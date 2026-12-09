@@ -32,6 +32,7 @@ import com.android.resources.Density
 import com.omrscanner.app.data.ExamBundle
 import com.omrscanner.app.data.ResultSheet
 import com.omrscanner.app.data.ResultSheetPdf
+import com.omrscanner.app.data.StudentLines
 import com.omrscanner.app.data.db.AnswerKeyEntity
 import com.omrscanner.app.data.db.ExamEntity
 import com.omrscanner.app.data.db.SheetEntity
@@ -54,8 +55,13 @@ import com.omrscanner.app.ui.exams.PrintContent
 import com.omrscanner.app.ui.exams.PythagorasContent
 import com.omrscanner.app.ui.exams.ResultSheetContent
 import com.omrscanner.app.ui.exams.ReviewContent
+import com.omrscanner.app.ui.exams.StudentsContent
 import com.omrscanner.app.ui.scan.Badge
 import com.omrscanner.app.ui.scan.FrameLook
+import com.omrscanner.app.ui.scan.KEY_SCANNED
+import com.omrscanner.app.ui.scan.KeyCard
+import com.omrscanner.app.ui.scan.keyCount
+import com.omrscanner.app.ui.scan.keyFromRead
 import com.omrscanner.app.ui.scan.ScanOverlay
 import com.omrscanner.app.ui.scan.ScanPhase
 import com.omrscanner.app.ui.scan.ScanPulse
@@ -105,9 +111,18 @@ class ScreensTest {
     @Test fun homeEmpty() = shot("1-home-empty") { ExamsContent(emptyList(), {}, none, none) }
 
     @Composable
-    private fun MakeExam() = MakeExamContent(
-        school = "Dhaka Ideal School", onBack = none, onCreate = { _, _, _, _, _, _ -> },
-        preview = { SheetPdf.preview(it, 500).asImageBitmap() },
+    private fun MakeExam(classes: List<StudentLines.ClassList> = emptyList()) = MakeExamContent(
+        school = "Dhaka Ideal School", onBack = none, onCreate = { _, _, _, _, _, _, _ -> },
+        preview = { SheetPdf.preview(it, 500).asImageBitmap() }, classes = classes,
+    )
+
+    /** The class lists of exams made before, newest first, as a new exam offers them. */
+    private val classes = StudentLines.classLists(
+        listOf(
+            physics.copy(exam = physics.exam.copy(className = "Class 10", createdAt = 3)),
+            biology.copy(exam = biology.exam.copy(className = "Class 9", createdAt = 2)),
+            math.copy(exam = math.exam.copy(className = "Class 8", createdAt = 1)),
+        ),
     )
 
     /** First, where the exam comes from. */
@@ -119,6 +134,12 @@ class ScreensTest {
     @Test fun makeExamWhole() {
         paparazzi.unsafeUpdateConfig(deviceConfig = phone.copy(screenHeight = 4800))
         shot("2-make-exam-whole") { MakeExam() }
+    }
+
+    /** With exams made before: their classes are offered, so one can take this exam too, rolls, names and all. */
+    @Test fun makeExamForAClass() {
+        paparazzi.unsafeUpdateConfig(deviceConfig = phone.copy(screenHeight = 4800))
+        shot("2-make-exam-classes") { MakeExam(classes) }
     }
 
     @Test fun fromPythagoras() = shot("2-from-pythagoras") {
@@ -155,6 +176,12 @@ class ScreensTest {
     @Test fun examWithoutClassList() = shot("3-exam-no-class-list") { ExamContent(openClass, false, false, none, none, none, none, none, {}, none, none, none, none) }
 
     @Test fun examWithResults() = shot("3-exam") { ExamContent(physics, true, false, none, none, none, none, none, {}, none, none, none, none) }
+
+    /** The results by position, down to the last sheet: the two to check first, then the highest marks, each with its place and a bar. */
+    @Test fun examResultsByPosition() {
+        paparazzi.unsafeUpdateConfig(deviceConfig = phone.copy(screenHeight = 5600))
+        shot("3-exam-by-position") { ExamContent(physics, true, false, none, none, none, none, none, {}, none, none, none, none, byPosition = true) }
+    }
 
     @Test fun examWithoutKey() = shot("3-exam-no-key") { ExamContent(chemistry, false, false, none, none, none, none, none, {}, none, none, none, none) }
 
@@ -238,10 +265,51 @@ class ScreensTest {
         shot("4-answer-key-whole") {
             AnswerKeyContent(
                 waiting, "101", KeyCodec.blank(30), isDone = { false }, bankAvailable = true, doneLabel = "Done", onBack = none, onSelect = {},
-                onAnswer = { _, _ -> }, onAddSet = none, onBank = none, onDone = none, pythagoras = "Get the answers from Pythagoras",
+                onAnswer = { _, _ -> }, onAddSet = none, onBank = none, onDone = none, pythagoras = "Get the answers from Pythagoras", onScanKey = none,
             )
         }
     }
+
+    /** An exam made here, its four sets without answers yet. */
+    private val unkeyed = Samples.bundle(7, "Physics · Chapter 4 test", 28, listOf("101", "102", "103", "104"), keyed = false, scanned = 0)
+
+    /** The right answers, as a key sheet has them filled in. */
+    private val rightAnswers = List(30) { q -> Mark((q * 7 + 3) % 4) }
+
+    /** A key sheet with question 7 left empty and 12 filled twice. */
+    private val keySheet = rightAnswers.mapIndexed { q, m -> when (q) { 6 -> Mark(Mark.BLANK); 11 -> Mark(Mark.DOUBLE, listOf(1, 2)); else -> m } }
+
+    /** Set 102's key read from a sheet: the two questions it couldn't read are marked, to tap in. */
+    @Test fun answerKeyScanned() = shot("4-answer-key-scanned") {
+        val key = keyFromRead(unkeyed, SheetRead("???", "", "102", "", keySheet)).answers
+        val b = unkeyed.copy(keyRows = unkeyed.keyRows.map { if (it.setCode == "102") it.copy(answers = KeyCodec.encode(key), source = KEY_SCANNED) else it })
+        AnswerKeyContent(
+            b, "102", key, isDone = { false }, bankAvailable = false, doneLabel = "Done", onBack = none, onSelect = {},
+            onAnswer = { _, _ -> }, onAddSet = none, onBank = none, onDone = none, onScanKey = none,
+        )
+    }
+
+    /** A sheet filled in with the right answers, read as [exam]'s key with the set code [set] as read. */
+    @Composable
+    private fun KeyHeld(exam: ExamBundle, set: String, marks: List<Mark> = keySheet) {
+        val read = keyFromRead(exam, SheetRead("???", "", set, "", marks))
+        ScanOverlay(
+            "Scan the answer key", keyCount(exam), "Check the key below", ScanPhase.FOUND, found, Size(1080, 1920), null, true, none, none,
+            guide = foundAspect, check = { KeyCard(exam, read, read.set, {}, none, none) },
+        ) { Camera(found) }
+    }
+
+    /** Set 102's key sheet read: two questions to tap in after. */
+    @Test fun scanKey() = shot("6-scan-key") { KeyHeld(unkeyed, "102") }
+
+    /** A key sheet whose set code wasn't read in full: which set is it? */
+    @Test fun scanKeyWhichSet() = shot("6-scan-key-which-set") { KeyHeld(unkeyed, "1?2") }
+
+    /** A set the exam doesn't have yet: it's added with these answers. */
+    @Test fun scanKeyNewSet() = shot("6-scan-key-new-set") { KeyHeld(unkeyed, "105", rightAnswers) }
+
+    /** A set with answers already: these take their place. */
+    @Test fun scanKeyReplace() = shot("6-scan-key-replace") { KeyHeld(physics, "103", physics.key("103")!!.map { Mark(it) }) }
 
     @Test fun fromPythagorasOffline() = shot("2-from-pythagoras-offline") {
         PythagorasContent(
@@ -283,6 +351,19 @@ class ScreensTest {
     @Test fun resultSheetLong() = shot("8-result-sheet-long") { Results(bigClass, byPosition = true) }
 
     @Test fun examSettings() = shot("9-exam-settings") { ExamSettingsContent(physics, none, {}, none, none) }
+
+    /** A class typed with the school's own rolls. */
+    private val schoolRolls = listOf(
+        "Rahim Uddin", "Fatema Akter", "Tanvir Hasan", "Nusrat Jahan", "Sakib Hossain", "Maliha Rahman", "Arif Chowdhury", "Sumaiya Islam", "Imran Kabir",
+    ).withIndex().joinToString("\n") { (i, name) -> "${101 + i} $name" }
+
+    /** The class list, with the school's own rolls: the line under it says what it read. */
+    @Test fun students() = shot("9-students") { StudentsContent(chemistry, classes, none, {}, {}, {}, start = schoolRolls) }
+
+    /** A roll longer than the sheet's: it says so, and offers the sheet a longer roll while nothing is scanned. */
+    @Test fun studentsRollTooLong() = shot("9-students-roll-too-long") {
+        StudentsContent(chemistry, classes, none, {}, {}, {}, start = schoolRolls.replace("108 ", "1008 "))
+    }
 
     @Test fun settingsSignedOut() = shot("9-settings") {
         SettingsContent(

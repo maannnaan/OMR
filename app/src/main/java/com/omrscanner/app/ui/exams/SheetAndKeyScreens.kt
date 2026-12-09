@@ -15,12 +15,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CloudDownload
+import androidx.compose.material.icons.outlined.DocumentScanner
 import androidx.compose.material.icons.outlined.Print
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -41,6 +43,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.omrscanner.app.data.ExamBundle
 import com.omrscanner.app.data.bank.PaperSummary
@@ -75,25 +79,40 @@ import com.omrscanner.app.ui.components.SwitchRow
 import com.omrscanner.app.ui.components.TextDialog
 import com.omrscanner.app.ui.components.Tone
 import com.omrscanner.app.ui.components.plural
+import com.omrscanner.app.ui.scan.KEY_SCANNED
+import com.omrscanner.app.ui.scan.KEY_SET
+import com.omrscanner.app.ui.scan.questionNumbers
 import com.omrscanner.app.ui.theme.Bad
 import com.omrscanner.app.ui.theme.Brand
 import com.omrscanner.app.ui.theme.FieldLine
 import com.omrscanner.app.ui.theme.Ink
 import com.omrscanner.app.ui.theme.InsetBg
 import com.omrscanner.app.ui.theme.Muted
+import com.omrscanner.app.ui.theme.Warn
+import com.omrscanner.app.ui.theme.WarnSoft
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 // ── Step 1: the answer key ──────────────────────────────────
 
+/** The answer key screen; [state]: its place in the back stack's, where the key scanner leaves the set it filled. */
 @Composable
-fun AnswerKeyScreen(vm: AppViewModel, nav: NavController, id: Long) {
+fun AnswerKeyScreen(vm: AppViewModel, nav: NavController, id: Long, state: SavedStateHandle? = null) {
     val b = rememberBundle(vm, id) ?: return
     var selected by rememberSaveable { mutableStateOf(b.keyGaps.firstOrNull() ?: b.sets.firstOrNull()) }
     var addSet by remember { mutableStateOf(false) }
     // Taps show at once from here, while they're saved in the background.
     val edits = remember(b.exam.id) { mutableStateMapOf<String, IntArray>() }
+    // a key sheet just scanned: its set, shown as it was read, in place of any taps before
+    val scanned by (state?.getStateFlow<String?>(KEY_SET, null) ?: remember { MutableStateFlow<String?>(null) }).collectAsStateWithLifecycle()
+    LaunchedEffect(scanned) {
+        val set = scanned ?: return@LaunchedEffect
+        edits.remove(set)
+        selected = set
+        state?.set<String?>(KEY_SET, null)
+    }
     fun keyOf(set: String) = edits[set] ?: b.key(set)
     val cur = selected?.takeIf { it in b.sets } ?: b.sets.firstOrNull()
     val gaps = b.sets.filter { set -> keyOf(set)?.any { it < 0 } ?: true }
@@ -140,6 +159,8 @@ fun AnswerKeyScreen(vm: AppViewModel, nav: NavController, id: Long) {
         onAddSet = { addSet = true },
         onBank = { nav.navigate(Routes.bank(id)) },
         onDone = { if (curDone && next != null) selected = next else nav.popBackStack() },
+        // a Pythagoras exam's answers come from the website, a Lecturer.bd exam's with its paper
+        onScanKey = if (b.fromPythagoras || b.fromLecturer) null else { { nav.navigate(Routes.scanKey(id)) } },
     )
 
     if (addSet) {
@@ -153,19 +174,25 @@ fun AnswerKeyScreen(vm: AppViewModel, nav: NavController, id: Long) {
 }
 
 /**
- * The answer key, set by set: tapped in, copied from a question bank, or brought from Pythagoras ([pythagoras]
- * is that card's title, or null for none). Sheets scanned before it are marked as it comes.
+ * The answer key, set by set: tapped in, read from a sheet filled in with the answers ([onScanKey], null where it
+ * isn't offered), copied from a question bank, or brought from Pythagoras ([pythagoras] is that card's title, or
+ * null for none). A key read from a sheet has the questions it couldn't read marked. Sheets scanned before it are
+ * marked as it comes.
  */
 @Composable
 fun AnswerKeyContent(
     b: ExamBundle, cur: String?, key: IntArray?, isDone: (String) -> Boolean, bankAvailable: Boolean, doneLabel: String,
     onBack: () -> Unit, onSelect: (String) -> Unit, onAnswer: (q: Int, option: Int) -> Unit, onAddSet: () -> Unit, onBank: () -> Unit, onDone: () -> Unit,
     pythagoras: String? = null, onPythagoras: () -> Unit = {},
+    onScanKey: (() -> Unit)? = null,
 ) {
     val labels = b.layout.optionLabels()
     val answered = key?.count { it >= 0 } ?: 0
     val bubble = if (b.exam.options <= 5) 44.dp else 38.dp
     val gap = if (b.exam.options <= 5) 10.dp else 6.dp
+    // read from a sheet: the questions it couldn't read, left empty or filled twice there, to tap in
+    val fromSheet = cur != null && b.keyRows.firstOrNull { it.setCode == (if (b.exam.setCode) cur else NO_SET) }?.source == KEY_SCANNED
+    val unread = if (fromSheet && key != null) key.indices.filter { key[it] < 0 } else emptyList()
 
     // An exam from Pythagoras gets its answers from there, so that comes first. On any other exam the
     // answers are tapped in, and getting them from elsewhere is offered after the questions.
@@ -196,15 +223,30 @@ fun AnswerKeyContent(
                     Text(if (b.exam.setCode) "Set $cur" else "Answers", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Ink, modifier = Modifier.weight(1f))
                     if (answered == b.n) Pill("All ${b.n} done", Tone.GOOD) else Text("$answered of ${b.n} done", fontSize = 15.sp, color = Muted)
                 }
-                Hint("Tap the right answer for each question. Tap it again to clear it.", Modifier.padding(top = 4.dp))
+                when {
+                    unread.isNotEmpty() -> Hint(
+                        "Read from the sheet you filled in, but for ${if (unread.size == 1) "question" else "questions"} ${questionNumbers(unread)}: " +
+                            "tap ${if (unread.size == 1) "its answer" else "their answers"} in.",
+                        Modifier.padding(top = 4.dp), color = Warn,
+                    )
+                    fromSheet -> Hint("Read from the sheet you filled in. Tap an answer to change it.", Modifier.padding(top = 4.dp))
+                    else -> Hint("Tap the right answer for each question. Tap it again to clear it.", Modifier.padding(top = 4.dp))
+                }
             }
             // ten questions to a card, like the columns on the sheet
             items((0 until b.n).chunked(10)) { group ->
                 AppCard {
                     group.forEachIndexed { i, q ->
                         if (i > 0) RowDivider(12.dp)
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("${q + 1}", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = Muted, textAlign = TextAlign.End, modifier = Modifier.width(32.dp).padding(end = 10.dp))
+                        val gapHere = q in unread
+                        Row(
+                            Modifier.fillMaxWidth().background(if (gapHere) WarnSoft else Color.Transparent).padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "${q + 1}", fontSize = 16.sp, fontWeight = if (gapHere) FontWeight.Bold else FontWeight.Medium, color = if (gapHere) Warn else Muted,
+                                textAlign = TextAlign.End, modifier = Modifier.width(32.dp).padding(end = 10.dp),
+                            )
                             Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                                 labels.forEachIndexed { j, lab ->
                                     val on = key?.getOrNull(q) == j
@@ -217,7 +259,14 @@ fun AnswerKeyContent(
             }
         }
         val elsewhere = pythagoras != null && !b.fromPythagoras
-        if (elsewhere || bankAvailable) item { SectionTitle("Or fill it in from") }
+        if (elsewhere || bankAvailable || onScanKey != null) item { SectionTitle("Or fill it in from") }
+        if (onScanKey != null) item {
+            ChoiceCard(
+                Icons.Outlined.DocumentScanner, "A sheet you fill in",
+                "Fill in one OMR sheet with the right answers${if (b.exam.setCode) " and its set code" else ""}, then scan it",
+                onScanKey,
+            )
+        }
         if (elsewhere) item { pyCard() }
         if (bankAvailable) item { ChoiceCard(Icons.Outlined.CloudDownload, "The question bank", "Copy every set's answers from a question paper", onBank) }
     }

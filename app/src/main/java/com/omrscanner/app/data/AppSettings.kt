@@ -8,6 +8,28 @@ import com.omrscanner.app.data.lecturer.LECTURER_URL
 import com.omrscanner.app.data.pythagoras.PYTHAGORAS_URL
 import com.omrscanner.app.data.pythagoras.normalizeServer
 
+/**
+ * What Make an exam starts from: how many questions, choices each and their letters ("ABC", "BANGLA" or "123"),
+ * sets and students. The defaults until an exam is made; then the last exam's.
+ */
+data class ExamChoices(val questions: Int = 30, val options: Int = 4, val letters: String = "ABC", val sets: Int = 1, val students: Int = 30) {
+    fun encode() = "$questions,$options,$letters,$sets,$students"
+
+    companion object {
+        /** The choices [s] keeps; the defaults for anything missing or out of range. */
+        fun decode(s: String?): ExamChoices {
+            val f = s?.split(",").orEmpty()
+            val d = ExamChoices()
+            fun int(i: Int, range: IntRange, default: Int) = f.getOrNull(i)?.toIntOrNull()?.takeIf { it in range } ?: default
+            return ExamChoices(
+                questions = int(0, 1..100, d.questions), options = int(1, 2..6, d.options),
+                letters = f.getOrNull(2)?.takeIf { it in listOf("ABC", "BANGLA", "123") } ?: d.letters,
+                sets = int(3, 1..899, d.sets), students = int(4, 1..999, d.students),
+            )
+        }
+    }
+}
+
 /** App-wide settings, persisted in SharedPreferences and observable from Compose. */
 class AppSettings(context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
@@ -108,7 +130,15 @@ class AppSettings(context: Context) {
         get() = _resultByPosition
         set(v) { _resultByPosition = v; prefs.edit().putBoolean(K_RESULT_ORDER, v).apply() }
 
+    private var _lastExam by mutableStateOf(ExamChoices.decode(prefs.getString(K_LAST_EXAM, null)))
+
+    /** The choices of the last exam made here: Make an exam starts from them. */
+    var lastExam: ExamChoices
+        get() = _lastExam
+        set(v) { _lastExam = v; prefs.edit().putString(K_LAST_EXAM, v.encode()).apply() }
+
     private companion object {
+        const val K_LAST_EXAM = "last_exam"
         const val K_BEEP = "scan_beep"
         const val K_RESULT_HEADING = "result_heading"
         const val K_RESULT_ORDER = "result_by_position"

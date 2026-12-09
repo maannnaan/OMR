@@ -194,6 +194,16 @@ data class ExamBundle(
     /** The marks of the scanned sheets that could be marked. */
     val pointsList: List<Double> get() = sheets.mapNotNull { points(it) }
 
+    /**
+     * Each marked sheet's place in the class, by its id: 1 for the highest marks. Equal marks share a place, and
+     * the next is skipped: 1, 2, 2, 4. Sheets that can't be marked yet have none.
+     */
+    val positions: Map<Long, Int> by lazy {
+        val marked = sheets.mapNotNull { s -> points(s)?.let { s.id to it } }
+        val highFirst = marked.map { it.second }.sortedDescending()
+        marked.associate { (id, p) -> id to 1 + highFirst.indexOfFirst { it <= p } }
+    }
+
     /** Whether this exam came from a Lecturer.bd paper, so its results can go back there. */
     val fromLecturer: Boolean get() = exam.remotePaperId != null
     /** Sheets ready to send: marked, checked (or needing no check), and not sent since they last changed. */
