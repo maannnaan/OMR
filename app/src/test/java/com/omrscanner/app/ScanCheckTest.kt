@@ -8,14 +8,22 @@ import com.omrscanner.app.data.db.StudentEntity
 import com.omrscanner.app.omr.KeyCodec
 import com.omrscanner.app.omr.Mark
 import com.omrscanner.app.omr.MarkCodec
+import com.omrscanner.app.ui.scan.NEITHER
+import com.omrscanner.app.ui.scan.ScanPhase
+import com.omrscanner.app.ui.scan.SheetRead
 import com.omrscanner.app.ui.scan.beepPcm
+import com.omrscanner.app.ui.scan.heldLookOf
 import com.omrscanner.app.ui.scan.heldWay
 import com.omrscanner.app.ui.scan.twoBubbleChoices
+import com.omrscanner.app.ui.scan.wavBytes
+import com.omrscanner.app.ui.scan.withPicks
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 
 /** What the scan screen checks before it saves a sheet: one scanned already, its roll and set, and which way the phone is held. */
 class ScanCheckTest {
@@ -64,15 +72,68 @@ class ScanCheckTest {
         assertNull(b.rollTaken(b.rollToKeep("003", "001")))             // put right to 003: kept
     }
 
-    /** The beep: 110 ms, starting and ending at silence (no click), and never as loud as clipping. */
-    @Test fun theBeepIsShortAndClean() {
+    /** The beep: 110 ms, starting and ending at silence (no click), loud, and never clipped. */
+    @Test fun theBeepIsShortLoudAndClean() {
         val pcm = beepPcm(44100)
         assertEquals(4851, pcm.size)
         assertEquals(0, pcm.first().toInt())
         assertEquals(0, pcm.last().toInt())
         val peak = pcm.maxOf { kotlin.math.abs(it.toInt()) }
-        assertTrue("loud enough: $peak", peak > 12000)
-        assertTrue("well short of clipping: $peak", peak < 20000)
+        assertTrue("loud: $peak", peak > 22000)
+        assertTrue("short of clipping: $peak", peak < 28000)
+    }
+
+    /** The beep goes to Android's sound-effect player as a WAV file: a 44-byte header, then the samples as they are. */
+    @Test fun theBeepIsAWavFile() {
+        val pcm = beepPcm(44100)
+        val wav = wavBytes(pcm, 44100)
+        val le = ByteBuffer.wrap(wav).order(ByteOrder.LITTLE_ENDIAN)
+        assertEquals("RIFF", String(wav, 0, 4, Charsets.US_ASCII))
+        assertEquals("WAVE", String(wav, 8, 4, Charsets.US_ASCII))
+        assertEquals("fmt ", String(wav, 12, 4, Charsets.US_ASCII))
+        assertEquals("data", String(wav, 36, 4, Charsets.US_ASCII))
+        assertEquals(44 + pcm.size * 2, wav.size)
+        assertEquals(wav.size - 8, le.getInt(4))
+        assertEquals("PCM", 1, le.getShort(20).toInt())
+        assertEquals("one channel", 1, le.getShort(22).toInt())
+        assertEquals(44100, le.getInt(24))
+        assertEquals(44100 * 2, le.getInt(28))
+        assertEquals("bits", 16, le.getShort(34).toInt())
+        assertEquals(pcm.size * 2, le.getInt(40))
+        assertEquals(pcm[1000], le.getShort(44 + 2 * 1000))
+    }
+
+    /** Questions with two answers filled are held to choose between only on an exam whose teacher chooses on each sheet. */
+    @Test fun twoAnswersAreChosenOnlyWhenTheTeacherChoosesOnEachSheet() {
+        assertEquals("counted wrong, as in board exams", emptyList<Int>(), b.toChoose(answers))
+        assertEquals(listOf(4), b.copy(exam = exam.copy(doubleRule = "review")).toChoose(answers))
+    }
+
+    @Test fun theTeachersChoicesGoIn() {
+        val chose = withPicks(answers, mapOf(4 to 3))
+        assertEquals(Mark(3, fixed = true), chose[4])
+        assertEquals(answers.take(4), chose.take(4))
+        assertEquals("neither: the two answers stay", answers, withPicks(answers, mapOf(4 to NEITHER)))
+    }
+
+    /**
+     * A sheet held on the scan screen shows yellow when it's the same sheet scanned again (its roll's earlier scan
+     * has the same answers, or a few read differently), red when something on it is to be put right.
+     */
+    @Test fun aSheetScannedAgainIsYellowAndOneToPutRightIsRed() {
+        fun look(roll: String, set: String = "101", marks: List<Mark> = answers) = heldLookOf(b, SheetRead(roll, "", set, "", marks))
+        assertEquals(ScanPhase.AGAIN, look("001"))
+        assertEquals("one read differently", ScanPhase.AGAIN, look("001", marks = answers.toMutableList().also { it[3] = Mark(3) }))
+        assertEquals("a roll not on the list", ScanPhase.FIX, look("009"))
+        assertEquals("a digit not read", ScanPhase.FIX, look("0?1"))
+        assertEquals("a set not read", ScanPhase.FIX, look("002", set = "1?1"))
+        val other = listOf(Mark(3), Mark(0), Mark(1), Mark(2), Mark(2))
+        assertEquals("every answer differs: another student's, with this roll", ScanPhase.FIX, look("001", marks = other))
+    }
+
+    @Test fun anAnswerTheTeacherFixedReadsTheSameScannedAgain() {
+        assertEquals(0, b.answersDiffer(answers, answers.toMutableList().also { it[4] = Mark(1, fixed = true) }))
+        assertEquals(1, b.answersDiffer(answers, answers.toMutableList().also { it[0] = Mark(1) }))
     }
 
     @Test fun aRollPutRightIsStillTheSameSheet() {

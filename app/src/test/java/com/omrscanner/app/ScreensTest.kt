@@ -303,12 +303,16 @@ class ScreensTest {
     /** Set 103's answers with questions 3 and 8 wrong and 12 left blank. */
     private val read103 = physics.key("103")!!.mapIndexed { q, k -> when (q) { 2, 7 -> Mark((k + 1) % 4); 11 -> Mark(Mark.BLANK); else -> Mark(k) } }
 
+    /** A sheet held for the teacher: red ([ScanPhase.FIX]), something on it to put right; yellow ([ScanPhase.AGAIN]), scanned already. */
     @Composable
-    private fun Held(read: SheetRead, roll: String, set: String, turn: Int = 0) = (if (turn == 0) found else foundSideways).let { squares ->
+    private fun Held(
+        read: SheetRead, roll: String, set: String, turn: Int = 0, look: ScanPhase = ScanPhase.FIX, exam: ExamBundle = physics,
+        picks: Map<Int, Int> = emptyMap(),
+    ) = (if (turn == 0) found else foundSideways).let { squares ->
         ScanOverlay(
-            "Physics · Chapter 3 test", "18 of 28 scanned", "Check the sheet's details below", ScanPhase.HELD, squares, Size(1080, 1920),
-            null, true, none, none, guide = foundAspect, turn = turn,
-            check = { SheetCheckPanel(physics, read, roll, set, {}, {}, none, {}, none, none) },
+            "Physics · Chapter 3 test", "18 of 28 scanned", if (look == ScanPhase.AGAIN) "Scanned already · choose below" else "Fix this sheet below",
+            look, squares, Size(1080, 1920), null, true, none, none, guide = foundAspect, turn = turn,
+            check = { SheetCheckPanel(exam, read, roll, set, {}, {}, none, {}, none, none, look = look, picks = picks) },
         ) { Camera(squares) }
     }
 
@@ -318,11 +322,11 @@ class ScreensTest {
     /** As the roll is typed: whose it is. */
     @Test fun scanCheckRollTyped() = shot("6-scan-check-roll-typed") { Held(SheetRead("02?", "2:13", "103", "", read103), "023", "103") }
 
-    /** Another sheet has this roll, and two answers read differently: the same sheet, so replacing that scan comes first. */
+    /** Another sheet has this roll, and two answers read differently: the same sheet, yellow, so replacing that scan comes first. */
     @Test fun scanCheckSameRoll() = shot("6-scan-check-same-roll") {
         val earlier = physics.sheets[4]
         val again = physics.marks(earlier).toMutableList().also { it[5] = Mark(Mark.BLANK); it[9] = Mark((it[9].v + 1).mod(4)) }
-        Held(SheetRead(earlier.roll, "", earlier.setCode, "", again), earlier.roll, earlier.setCode)
+        Held(SheetRead(earlier.roll, "", earlier.setCode, "", again), earlier.roll, earlier.setCode, look = ScanPhase.AGAIN)
     }
 
     /** The same roll, but most answers differ: another student's sheet, so changing the roll comes first. Never "check later". */
@@ -335,9 +339,17 @@ class ScreensTest {
     /** The set code couldn't be read: the sets it could be, with the marks each would give. */
     @Test fun scanCheckSet() = shot("6-scan-check-set") { Held(SheetRead("021", "", "1?3", "", read103), "021", "") }
 
+    /** On an exam whose teacher chooses on each sheet, two questions with two answers filled: which counts, one chosen so far. */
+    @Test fun scanCheckTwoAnswers() = shot("6-scan-check-two-answers") {
+        val choosing = physics.copy(exam = physics.exam.copy(doubleRule = "review"))
+        val two = read103.toMutableList().also { it[4] = Mark(Mark.DOUBLE, listOf(0, 2)); it[16] = Mark(Mark.DOUBLE, listOf(1, 3)) }
+        Held(SheetRead("021", "", "103", "", two), "021", "103", exam = choosing, picks = mapOf(4 to 2))
+    }
+
+    /** The same sheet shown again: yellow, not saved again. */
     @Test fun scanAlreadyScanned() = shot("6-scan-already") {
         ScanOverlay(
-            "Physics · Chapter 3 test", "18 of 28 scanned", "Done! Put the next sheet", ScanPhase.READ, found, Size(1080, 1920),
+            "Physics · Chapter 3 test", "18 of 28 scanned", "Scanned already · put the next sheet", ScanPhase.AGAIN, found, Size(1080, 1920),
             ScanResultUi("Nusrat Jahan", "Roll 004 · Set 104", "26/30", "Scanned already · not saved again", action = "It's another student's"), true, none, none,
             guide = foundAspect, pulse = ScanPulse(1, ScanPulse.Kind.AGAIN),
         ) { Camera(found) }
@@ -373,7 +385,7 @@ class ScreensTest {
         }
     }
 
-    private val moments = listOf("Looking", "Found: corners lock on", "Hold still: 60%", "Read: saved", "Too steep: a shake", "Held: check below")
+    private val moments = listOf("Looking", "Found: corners lock on", "Hold still: 60%", "Read: saved", "Too steep: a shake", "To put right: red")
 
     /** Moment [n] of [scanFrameMoments], drawn for a screen twice the panel's size and shrunk to fit. */
     @Composable
@@ -393,7 +405,7 @@ class ScreensTest {
                         2 -> sheet.copy(trace = 0.6f)
                         3 -> sheet.copy(from = ScanPhase.READ.from, to = ScanPhase.READ.to, trace = 1f, fill = 0.22f, stroke = 6.5f, badge = Badge(ScanPulse.Kind.SAVED, 1.07f, 0.8f, 1f))
                         4 -> sheet.copy(from = ScanPhase.PROBLEM.from, to = ScanPhase.PROBLEM.to, shift = Offset(5 * d, 0f))
-                        else -> sheet.copy(from = ScanPhase.HELD.from, to = ScanPhase.HELD.to)
+                        else -> sheet.copy(from = ScanPhase.FIX.from, to = ScanPhase.FIX.to, trace = 1f)
                     },
                 )
             }
