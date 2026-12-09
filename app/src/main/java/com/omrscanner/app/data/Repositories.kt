@@ -259,12 +259,27 @@ class ExamRepository(private val db: AppDatabase, private val files: FileStore) 
     /** Deletes a scanned sheet. If its result is on the Pythagoras website, it's taken off there too, as soon as the website can be reached. */
     suspend fun deleteSheet(s: SheetEntity) {
         files.delete(s.imagePath)
+        db.withTransaction { dao.sheet(s.id)?.let { removeSheet(it) } }
+    }
+
+    /**
+     * Sheet [s] is roll [roll]'s, and [other], which has that roll, is the same student's sheet scanned before:
+     * [other] is deleted (and taken off the website if it went there) and [s] takes the roll, at once, so no
+     * two sheets ever share it.
+     */
+    suspend fun giveRoll(s: SheetEntity, roll: String, other: SheetEntity) {
+        files.delete(other.imagePath)
         db.withTransaction {
-            val cur = dao.sheet(s.id) ?: return@withTransaction
-            val set = cur.sentSet; val roll = cur.sentRoll
-            if (set != null && roll != null) dao.insertRemoval(RemovalEntity(examId = cur.examId, setCode = set, roll = roll, scannedAt = cur.sentScannedAt ?: cur.scannedAt))
-            dao.deleteSheet(cur.id)
+            dao.sheet(other.id)?.let { removeSheet(it) }
+            dao.updateSheet(s.copy(roll = roll, uploadedAt = null).keepingSent())
         }
+    }
+
+    /** Deletes [cur] inside a transaction, noting its result on the website, if it was sent, to be taken off. */
+    private suspend fun removeSheet(cur: SheetEntity) {
+        val set = cur.sentSet; val roll = cur.sentRoll
+        if (set != null && roll != null) dao.insertRemoval(RemovalEntity(examId = cur.examId, setCode = set, roll = roll, scannedAt = cur.sentScannedAt ?: cur.scannedAt))
+        dao.deleteSheet(cur.id)
     }
 
     /** results_<exam>.csv: roll, name, set, marks, percent, then one column per question. */

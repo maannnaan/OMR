@@ -100,6 +100,16 @@ data class ExamBundle(
         if (exam.rollDigits == 0) null else sheets.firstOrNull { it.id != except && it.roll == roll }
 
     /**
+     * The sheet other than [except] that already has [roll]: no two sheets share a roll, so no sheet is saved
+     * under one that's taken. Null when the exam has no roll, or [roll] has a digit that wasn't read ("0?4").
+     */
+    fun rollTaken(roll: String, except: Long? = null): SheetEntity? =
+        if (roll.isEmpty() || !roll.all(Char::isDigit)) null else sheetWithRoll(roll, except)
+
+    /** The roll a sheet held on the scan screen is saved under to check later: the one typed if it's a student's, else the one read. */
+    fun rollToKeep(typed: String, read: String): String = typed.takeIf { rollOk(it) } ?: read
+
+    /**
      * The saved sheet this reading is, scanned again: the same roll and set as the scanner read them then, and
      * the same answers (but for ones the teacher has fixed since). Null for a new sheet.
      */

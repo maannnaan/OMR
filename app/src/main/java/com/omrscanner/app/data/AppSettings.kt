@@ -88,6 +88,13 @@ class AppSettings(context: Context) {
         get() = _scanTipsSeen
         set(v) { _scanTipsSeen = v; prefs.edit().putBoolean(K_TIPS, v).apply() }
 
+    private var _scanBeep by mutableStateOf(prefs.getBoolean(K_BEEP, true))
+
+    /** A beep when a sheet is read and saved with nothing to check. */
+    var scanBeep: Boolean
+        get() = _scanBeep
+        set(v) { _scanBeep = v; prefs.edit().putBoolean(K_BEEP, v).apply() }
+
     private var _resultHeading by mutableStateOf(prefs.getString(K_RESULT_HEADING, null) ?: ResultSheet.HEADING)
     private var _resultByPosition by mutableStateOf(prefs.getBoolean(K_RESULT_ORDER, false))
 
@@ -102,6 +109,7 @@ class AppSettings(context: Context) {
         set(v) { _resultByPosition = v; prefs.edit().putBoolean(K_RESULT_ORDER, v).apply() }
 
     private companion object {
+        const val K_BEEP = "scan_beep"
         const val K_RESULT_HEADING = "result_heading"
         const val K_RESULT_ORDER = "result_by_position"
         const val K_TURN = "doc_auto_turn"

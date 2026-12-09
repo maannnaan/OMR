@@ -21,9 +21,13 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -37,6 +41,7 @@ import com.omrscanner.app.omr.Mark
 import com.omrscanner.app.omr.OmrReader
 import com.omrscanner.app.ui.components.Chip
 import com.omrscanner.app.ui.components.PrimaryButton
+import com.omrscanner.app.ui.components.SecondaryButton
 import com.omrscanner.app.ui.components.fieldColors
 import com.omrscanner.app.ui.components.plural
 import com.omrscanner.app.ui.theme.Bad
@@ -65,9 +70,10 @@ fun twoBubbleChoices(read: String, alt: String): List<String> {
 
 /**
  * A sheet held back from saving, shown while the teacher still has it in hand. Its roll and set can be put
- * right, with what's wrong said as they're typed or picked. When another sheet has the roll, it offers to
- * replace that scan (the same student scanned again), or the roll can be changed (another student's sheet).
- * [roll] and [set]: as the teacher has them now.
+ * right, with what's wrong said as they're typed or picked. No two sheets share a roll: when another sheet has
+ * this one's, the panel offers to replace that scan (the same student scanned again) or to change the roll
+ * (another student's sheet), the likelier first, and it can't be saved beside the other.
+ * [roll] and [set]: as the teacher has them now. [typeRoll]: the roll box opens with the keyboard.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -75,6 +81,7 @@ fun SheetCheckPanel(
     b: ExamBundle, read: SheetRead, roll: String, set: String,
     onRoll: (String) -> Unit, onSet: (String) -> Unit,
     onSave: () -> Unit, onReplace: (SheetEntity) -> Unit, onLater: () -> Unit, onDiscard: () -> Unit,
+    typeRoll: Boolean = false,
 ) {
     // what the panel asks for is settled by what was read, so a field doesn't vanish while it's being typed in
     val askRoll = b.exam.rollDigits > 0 && (!b.rollOk(read.roll) || b.sheetWithRoll(read.roll) != null)
@@ -83,8 +90,13 @@ fun SheetCheckPanel(
     val rollOk = b.rollOk(roll)
     val setOk = b.setOk(set)
     val taken = if (rollOk) b.sheetWithRoll(roll) else null
+    // saved to check later only under a roll no other sheet has
+    val canLater = b.rollTaken(b.rollToKeep(roll, read.roll)) == null
     val points = if (setOk) b.points(read.marks, b.key(set)) else null
     fun nameOf(st: StudentEntity) = st.name.ifBlank { "Roll ${st.roll}" }
+    val focus = remember { FocusRequester() }
+    fun typeAnother() { onRoll(""); runCatching { focus.requestFocus() } }
+    LaunchedEffect(Unit) { if (typeRoll && askRoll) runCatching { focus.requestFocus() } }
 
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color.White).verticalScroll(rememberScrollState()).padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -106,7 +118,7 @@ fun SheetCheckPanel(
             OutlinedTextField(
                 value = roll, onValueChange = { onRoll(it.filter(Char::isDigit).take(digits)) }, label = { Text("Roll") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-                colors = fieldColors(), shape = RoundedCornerShape(12.dp), modifier = Modifier.padding(top = 14.dp).fillMaxWidth(),
+                colors = fieldColors(), shape = RoundedCornerShape(12.dp), modifier = Modifier.padding(top = 14.dp).fillMaxWidth().focusRequester(focus),
             )
             val (note, tone) = when {
                 roll.isEmpty() && two.isNotEmpty() -> "Two bubbles are filled: it could be ${two.joinToString(" or ")}" to Warn
@@ -155,9 +167,12 @@ fun SheetCheckPanel(
             if (note != null) Text(note.first, color = note.second, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 6.dp))
         }
 
+        // a few answers read differently is the same sheet scanned again; many, another student's
+        var sameSheet = true
         if (taken != null) {
             val was = b.marks(taken)
             val differ = read.marks.indices.count { i -> was.getOrNull(i)?.v != read.marks[i].v }
+            sameSheet = differ <= 3
             val earlier = b.points(taken)
             Column(Modifier.padding(top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(WarnSoft).padding(12.dp)) {
                 Text("Roll $roll is scanned already", color = Warn, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
@@ -167,9 +182,9 @@ fun SheetCheckPanel(
                 )
                 Text(
                     when {
-                        differ == 0 -> "The same answers: it's the same sheet. Replace that scan with this one?"
-                        differ <= 3 -> "${plural(differ, "answer")} read differently: likely the same sheet. Replace that scan with this one?"
-                        else -> "$differ answers differ: it may be another student's sheet. If so, change the roll above."
+                        differ == 0 -> "The same answers: it's the same sheet, scanned again."
+                        differ <= 3 -> "${plural(differ, "answer")} read differently: most likely the same sheet."
+                        else -> "$differ answers differ: most likely another student's sheet, with this roll filled in."
                     },
                     color = Ink, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp),
                 )
@@ -177,10 +192,19 @@ fun SheetCheckPanel(
         }
 
         Spacer(Modifier.height(14.dp))
-        if (taken != null) PrimaryButton("Replace the earlier scan", { onReplace(taken) }, enabled = setOk)
-        else PrimaryButton("Save", onSave, enabled = rollOk && setOk)
+        when {
+            taken == null -> PrimaryButton("Save", onSave, enabled = rollOk && setOk)
+            sameSheet -> {
+                PrimaryButton("Replace the earlier scan", { onReplace(taken) }, enabled = setOk)
+                SecondaryButton("Change the roll", { typeAnother() }, Modifier.fillMaxWidth().padding(top = 8.dp))
+            }
+            else -> {
+                PrimaryButton("Change the roll", { typeAnother() })
+                SecondaryButton("Replace the earlier scan", { onReplace(taken) }, Modifier.fillMaxWidth().padding(top = 8.dp), enabled = setOk)
+            }
+        }
         Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-            TextButton(onClick = onLater, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+            if (canLater) TextButton(onClick = onLater, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
                 Text("Save, check later", color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             }
             TextButton(onClick = onDiscard, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {

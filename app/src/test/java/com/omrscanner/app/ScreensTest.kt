@@ -318,11 +318,18 @@ class ScreensTest {
     /** As the roll is typed: whose it is. */
     @Test fun scanCheckRollTyped() = shot("6-scan-check-roll-typed") { Held(SheetRead("02?", "2:13", "103", "", read103), "023", "103") }
 
-    /** Another sheet has this roll: replace that scan, or change the roll. */
+    /** Another sheet has this roll, and two answers read differently: the same sheet, so replacing that scan comes first. */
     @Test fun scanCheckSameRoll() = shot("6-scan-check-same-roll") {
         val earlier = physics.sheets[4]
         val again = physics.marks(earlier).toMutableList().also { it[5] = Mark(Mark.BLANK); it[9] = Mark((it[9].v + 1).mod(4)) }
         Held(SheetRead(earlier.roll, "", earlier.setCode, "", again), earlier.roll, earlier.setCode)
+    }
+
+    /** The same roll, but most answers differ: another student's sheet, so changing the roll comes first. Never "check later". */
+    @Test fun scanCheckSameRollOtherStudent() = shot("6-scan-check-same-roll-other") {
+        val earlier = physics.sheets[4]
+        val other = physics.marks(earlier).mapIndexed { i, m -> if (i % 3 == 0 && m.v >= 0) Mark((m.v + 1) % 4) else m }
+        Held(SheetRead(earlier.roll, "", earlier.setCode, "", other), earlier.roll, earlier.setCode)
     }
 
     /** The set code couldn't be read: the sets it could be, with the marks each would give. */
@@ -331,7 +338,7 @@ class ScreensTest {
     @Test fun scanAlreadyScanned() = shot("6-scan-already") {
         ScanOverlay(
             "Physics · Chapter 3 test", "18 of 28 scanned", "Done! Put the next sheet", ScanPhase.READ, found, Size(1080, 1920),
-            ScanResultUi("Nusrat Jahan", "Roll 004 · Set 104", "26/30", "Scanned already · not saved again", action = "Save anyway"), true, none, none,
+            ScanResultUi("Nusrat Jahan", "Roll 004 · Set 104", "26/30", "Scanned already · not saved again", action = "It's another student's"), true, none, none,
             guide = foundAspect, pulse = ScanPulse(1, ScanPulse.Kind.AGAIN),
         ) { Camera(found) }
     }
