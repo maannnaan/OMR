@@ -83,7 +83,7 @@ fun withPicks(marks: List<Mark>, picks: Map<Int, Int>): List<Mark> =
 const val SAME_SHEET = 3
 
 /**
- * How a sheet held back from saving shows over the camera: yellow ([ScanPhase.AGAIN]) when its roll's earlier
+ * How a sheet held back from saving shows over the camera: violet ([ScanPhase.AGAIN]) when its roll's earlier
  * scan is this same sheet (the same answers, or a few read differently), red ([ScanPhase.FIX]) when something on
  * it is to be put right: its roll or set, a question with two answers to choose between, or another student's roll.
  */
@@ -129,7 +129,7 @@ fun SheetCheckPanel(
     fun typeAnother() { onRoll(""); runCatching { focus.requestFocus() } }
     LaunchedEffect(Unit) { if (typeRoll && askRoll) runCatching { focus.requestFocus() } }
 
-    // a band of the screen's colour along the top, over what scrolls: red, something to put right; yellow, scanned already
+    // a band of the screen's colour along the top, over what scrolls: red, something to put right; violet, scanned already
     val band = Brush.horizontalGradient(listOf(look.from, look.to))
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color.White)

@@ -10,8 +10,8 @@ import com.omrscanner.app.omr.Mark
 import com.omrscanner.app.omr.MarkCodec
 import com.omrscanner.app.ui.scan.NEITHER
 import com.omrscanner.app.ui.scan.ScanPhase
+import com.omrscanner.app.ui.scan.ScanSound
 import com.omrscanner.app.ui.scan.SheetRead
-import com.omrscanner.app.ui.scan.beepPcm
 import com.omrscanner.app.ui.scan.heldLookOf
 import com.omrscanner.app.ui.scan.heldWay
 import com.omrscanner.app.ui.scan.twoBubbleChoices
@@ -22,8 +22,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.abs
 
 /** What the scan screen checks before it saves a sheet: one scanned already, its roll and set, and which way the phone is held. */
 class ScanCheckTest {
@@ -72,20 +74,47 @@ class ScanCheckTest {
         assertNull(b.rollTaken(b.rollToKeep("003", "001")))             // put right to 003: kept
     }
 
-    /** The beep: 110 ms, starting and ending at silence (no click), loud, and never clipped. */
-    @Test fun theBeepIsShortLoudAndClean() {
-        val pcm = beepPcm(44100)
-        assertEquals(4851, pcm.size)
-        assertEquals(0, pcm.first().toInt())
-        assertEquals(0, pcm.last().toInt())
-        val peak = pcm.maxOf { kotlin.math.abs(it.toInt()) }
-        assertTrue("loud: $peak", peak > 22000)
-        assertTrue("short of clipping: $peak", peak < 28000)
+    /**
+     * The scan sounds: one beep (saved), two beeps (scanned already), a falling tone (to put right). Each starts
+     * and ends at silence (no click), all are as loud as each other and never clipped, and they're told apart by
+     * how long they last, how many notes they have and their pitch: high, middle, low.
+     */
+    @Test fun theThreeSoundsAreCleanEquallyLoudAndApart() {
+        val rate = 44100
+        val pcm = ScanSound.entries.associateWith { it.pcm(rate) }
+        assertEquals("110, 230 and 410 ms", listOf(4851, 10143, 18081), ScanSound.entries.map { pcm.getValue(it).size })
+        pcm.forEach { (s, p) ->
+            assertEquals("$s starts silent", 0, p.first().toInt())
+            assertEquals("$s ends silent", 0, p.last().toInt())
+            val peak = p.maxOf { abs(it.toInt()) }
+            assertTrue("$s as loud as the others, never clipped: $peak", peak in 24000..24576)
+        }
+        // the pitch heard: the tone crosses silence twice a turn (its overtones add no crossings)
+        fun pitch(p: ShortArray, from: Int, to: Int): Double {
+            val crossings = (from + 1 until to).count { i -> (p[i - 1] < 0) != (p[i] < 0) }
+            return crossings / 2.0 / ((to - from).toDouble() / rate)
+        }
+        fun near(hz: Double, want: Double) = assertTrue("$hz Hz, not $want", abs(hz - want) / want < 0.03)
+        near(pitch(pcm.getValue(ScanSound.SAVED), 0, 4851), 1760.0)
+        near(pitch(pcm.getValue(ScanSound.AGAIN), 0, 3528), 1319.0)
+        near(pitch(pcm.getValue(ScanSound.FIX), 0, 6174), 880.0)
+        near(pitch(pcm.getValue(ScanSound.FIX), 7497, 18081), 587.0)   // falling
+        // the two beeps, with silence between
+        val again = pcm.getValue(ScanSound.AGAIN)
+        assertTrue("silent between the beeps", (3528 until 3528 + 3087).all { again[it].toInt() == 0 })
+        assertTrue("the second beep sounds", (6615 until 10143).any { again[it].toInt() != 0 })
     }
 
-    /** The beep goes to Android's sound-effect player as a WAV file: a 44-byte header, then the samples as they are. */
-    @Test fun theBeepIsAWavFile() {
-        val pcm = beepPcm(44100)
+    /** The three sounds as WAV files in app/build/scan-sounds, to listen to on the computer before installing. */
+    @Test fun theSoundsCanBeHeardOnTheComputer() {
+        val dir = File("build/scan-sounds").apply { mkdirs() }
+        ScanSound.entries.forEach { s -> File(dir, "${s.name.lowercase()}.wav").writeBytes(wavBytes(s.pcm(44100), 44100)) }
+        assertTrue(ScanSound.entries.all { File(dir, "${it.name.lowercase()}.wav").length() == 44L + 2 * it.pcm(44100).size })
+    }
+
+    /** A sound goes to Android's sound-effect player as a WAV file: a 44-byte header, then the samples as they are. */
+    @Test fun aSoundIsAWavFile() {
+        val pcm = ScanSound.SAVED.pcm(44100)
         val wav = wavBytes(pcm, 44100)
         val le = ByteBuffer.wrap(wav).order(ByteOrder.LITTLE_ENDIAN)
         assertEquals("RIFF", String(wav, 0, 4, Charsets.US_ASCII))
@@ -117,10 +146,10 @@ class ScanCheckTest {
     }
 
     /**
-     * A sheet held on the scan screen shows yellow when it's the same sheet scanned again (its roll's earlier scan
+     * A sheet held on the scan screen shows violet when it's the same sheet scanned again (its roll's earlier scan
      * has the same answers, or a few read differently), red when something on it is to be put right.
      */
-    @Test fun aSheetScannedAgainIsYellowAndOneToPutRightIsRed() {
+    @Test fun aSheetScannedAgainIsVioletAndOneToPutRightIsRed() {
         fun look(roll: String, set: String = "101", marks: List<Mark> = answers) = heldLookOf(b, SheetRead(roll, "", set, "", marks))
         assertEquals(ScanPhase.AGAIN, look("001"))
         assertEquals("one read differently", ScanPhase.AGAIN, look("001", marks = answers.toMutableList().also { it[3] = Mark(3) }))

@@ -64,16 +64,16 @@ import kotlin.math.sin
 enum class ScanPhase(val from: Color, val to: Color) {
     /** No sheet in view: the corners wait at the guide. */
     LOOKING(Color(0xFFFFFFFF), Color(0x99FFFFFF)),
-    /** All four corner squares found: the corners sit on them while the sheet is held still. */
-    FOUND(Color(0xFF67E8F9), Color(0xFF2DD4BF)),
+    /** All four corner squares found: the corners sit on them, sky blue, while the sheet is held still. */
+    FOUND(Color(0xFF7DD3FC), Color(0xFF38BDF8)),
     /** Too steep, or a sheet the reader turned down: the status says why. */
     PROBLEM(Color(0xFFFDBA74), Color(0xFFF97316)),
-    /** Yellow, the whole screen: the same sheet scanned again. Not saved again, or held to replace the earlier scan. */
-    AGAIN(Color(0xFFFEF08A), Color(0xFFEAB308)),
+    /** Violet, the whole screen: the same sheet scanned again. Not saved again, or held to replace the earlier scan. */
+    AGAIN(Color(0xFFC4B5FD), Color(0xFF8B5CF6)),
     /** Red, the whole screen: something on the sheet to put right (its roll, its set, a question with two answers), below. */
     FIX(Color(0xFFFCA5A5), Color(0xFFEF4444)),
-    /** Read and saved: on to the next sheet. */
-    READ(Color(0xFF86EFAC), Color(0xFF22C55E));
+    /** Emerald: read and saved, on to the next sheet. */
+    READ(Color(0xFF6EE7B7), Color(0xFF10B981));
 
     val dot: Color get() = if (this == LOOKING) Color(0xE6FFFFFF) else to
 }
@@ -333,12 +333,12 @@ fun DrawScope.drawScreenWash(color: Color, level: Float) {
     drawRect(Brush.horizontalGradient(listOf(Color.Transparent, edge), w - depth, w), Offset(w - depth, 0f), Size(depth, h))
 }
 
-/** A badge at [at]: a check drawing itself on green (saved), or a round arrow on yellow (scanned already). Upright for the teacher. */
+/** A badge at [at]: a check drawing itself on emerald (saved), or a round arrow on violet (scanned already). Upright for the teacher. */
 private fun DrawScope.drawBadge(b: Badge, at: Offset, turn: Int) {
     if (b.alpha <= 0f || b.scale <= 0f) return
     val dp = 1.dp.toPx()
     val r = 28 * dp * b.scale
-    val (light, deep) = if (b.kind == ScanPulse.Kind.SAVED) Color(0xFF22C55E) to Color(0xFF15803D) else Color(0xFFFACC15) to Color(0xFFCA8A04)
+    val (light, deep) = if (b.kind == ScanPulse.Kind.SAVED) Color(0xFF10B981) to Color(0xFF047857) else Color(0xFF8B5CF6) to Color(0xFF6D28D9)
     val line = Stroke(5f * dp * b.scale, cap = StrokeCap.Round, join = StrokeJoin.Round)
     rotate(turn.toFloat(), pivot = at) {
         drawCircle(Color.Black, r + 3 * dp, at + Offset(0f, 2 * dp), alpha = 0.25f * b.alpha)
@@ -393,7 +393,7 @@ private fun rememberAnimationsOff(): Boolean {
  * corner squares once all four are found ([squares]: their centres in the camera frame, [frameW] × [frameH],
  * the sheet's TL, TR, BR, BL), and follow them as the phone moves. Held still, the sheet's outline traces itself
  * ([progress]); a read ([pulse]) flashes the sheet and pops a badge. The whole screen goes the colour of how a
- * sheet went: green for a moment when it's saved, yellow while it's one scanned already ([ScanPhase.AGAIN]), red
+ * sheet went: emerald for a moment when it's saved, violet while it's one scanned already ([ScanPhase.AGAIN]), red
  * while it has something to put right ([ScanPhase.FIX]). [aspect]: the sheet's corner squares' frame,
  * height over width; [turn]: the overlay's turn, so the guide, the sweep and the badge go the teacher's way.
  * With Android's animations off, nothing moves but what has to.
@@ -444,7 +444,7 @@ fun ScanFrame(
     val read = phase == ScanPhase.READ || phase == ScanPhase.AGAIN || phase == ScanPhase.FIX
     val traced = when { !onSheet -> 0f; read -> 1f; phase == ScanPhase.FOUND -> progress.coerceIn(0f, 1f); else -> 0f }
     val trace = animateFloatAsState(traced, tween(140, easing = LinearEasing), label = "trace")
-    // yellow or red: the whole screen says so for as long as it lasts (a sheet saved flashes it green, below)
+    // violet or red: the whole screen says so for as long as it lasts (a sheet saved flashes it emerald, below)
     val washed = phase == ScanPhase.AGAIN || phase == ScanPhase.FIX
     val wash = animateFloatAsState(if (washed) 1f else 0f, if (still) snap() else tween(220), label = "wash")
 
