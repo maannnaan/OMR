@@ -81,10 +81,7 @@ fun keyCount(b: ExamBundle): String {
 }
 
 /** "7", "7 and 12", "7, 12 and 14": questions by number. */
-fun questionNumbers(qs: List<Int>): String {
-    val n = qs.map { "${it + 1}" }
-    return if (n.size <= 2) n.joinToString(" and ") else n.dropLast(1).joinToString(", ") + " and " + n.last()
-}
+fun questionNumbers(qs: List<Int>): String = andList(qs.map { "${it + 1}" })
 
 /**
  * A key sheet just read, over the camera: how many answers it read, the gaps to tap in after (questions left

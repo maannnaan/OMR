@@ -39,6 +39,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.omrscanner.app.data.ExamBundle
+import com.omrscanner.app.data.MarksDiff
+import com.omrscanner.app.data.SAME_SHEET
 import com.omrscanner.app.data.db.SheetEntity
 import com.omrscanner.app.data.db.StudentEntity
 import com.omrscanner.app.omr.Mark
@@ -86,15 +88,18 @@ fun filledWords(alt: String): String =
 /** "021 or 023", "021, 023 or 028". */
 fun orList(v: List<String>): String = if (v.size <= 2) v.joinToString(" or ") else v.dropLast(1).joinToString(", ") + " or " + v.last()
 
+/** "Q12 and Q18", "Q5, Q12 and Q18". */
+fun andList(v: List<String>): String = if (v.size <= 2) v.joinToString(" and ") else v.dropLast(1).joinToString(", ") + " and " + v.last()
+
+/** Questions by number: "Q12", "Q12 and Q18". */
+fun qNames(qs: List<Int>): String = andList(qs.map { "Q${it + 1}" })
+
 /** A question with two answers left as it is: neither counts (no marks for it), and the sheet is checked. */
 const val NEITHER = Mark.DOUBLE
 
 /** [marks] with the teacher's [picks] put in: question → the answer that counts, or [NEITHER]. */
 fun withPicks(marks: List<Mark>, picks: Map<Int, Int>): List<Mark> =
     marks.mapIndexed { q, m -> picks[q]?.takeIf { it >= 0 }?.let { Mark(it, fixed = true) } ?: m }
-
-/** The few answers that may read differently on the same sheet scanned again. */
-const val SAME_SHEET = 3
 
 /**
  * Whether a sheet just read is saved as it is: its roll read in full (one bubble in each column) and no other
@@ -108,28 +113,115 @@ fun savesAsRead(b: ExamBundle, read: SheetRead, earlier: Long? = null): Boolean 
 fun rollAndSetRight(b: ExamBundle, s: SheetEntity): Boolean =
     b.rollOk(s.roll) && b.setOk(s.setCode) && b.rollTaken(s.roll, except = s.id) == null
 
+/** The same student's sheet scanned again, settled by the scanner without asking (see [rescanOf]): the fuller reading wins. */
+sealed interface Rescan {
+    /** The earlier scan. */
+    val sheet: SheetEntity
+    /** The questions read on one scan and blank on the other. */
+    val questions: List<Int>
+
+    /** Answers read now that the earlier scan missed, and nothing else different: this reading takes its place. */
+    data class Replace(override val sheet: SheetEntity, override val questions: List<Int>) : Rescan
+
+    /** Answers the earlier scan has that this reading missed, or none different: the earlier scan stays, and this isn't saved. */
+    data class Keep(override val sheet: SheetEntity, override val questions: List<Int>) : Rescan
+
+    /** What the scanner's card says of it: "Scanned again: Q12 read this time", "Q12 wasn't seen this time; the earlier scan has it". */
+    fun note(): String? = when {
+        this is Replace -> "Scanned again: ${qNames(questions)} read this time"
+        questions.isEmpty() -> null
+        questions.size == 1 -> "${qNames(questions)} wasn't seen this time; the earlier scan has it"
+        else -> "${qNames(questions)} weren't seen this time; the earlier scan has them"
+    }
+}
+
+/**
+ * [read] as the same student's sheet scanned again, when the scanner settles it by itself ([Rescan]): its roll
+ * read in full and saved before on a sheet whose roll and set are right, under the same set, and its answers
+ * different only by up to [SAME_SHEET] read on one scan and blank on the other. Null for a new sheet or one to
+ * ask about. Never on an exam without a roll: two good students' sheets can look like one sheet with a mark
+ * added (one answered all 30, the other left Q30 blank), with no roll to tell them apart (see [twinOf]).
+ */
+fun rescanOf(b: ExamBundle, read: SheetRead): Rescan? {
+    if (b.exam.rollDigits == 0 || !b.rollOk(read.roll) || !b.setOk(read.set)) return null
+    val earlier = b.rollTaken(read.roll) ?: return null
+    if (!rollAndSetRight(b, earlier) || (b.exam.setCode && earlier.setCode != read.set)) return null
+    val was = b.marks(earlier)
+    val d = b.diff(read.marks, was)
+    if (d.faint.isNotEmpty() || d.changed.isNotEmpty()) return null
+    return when {
+        d.gained.isEmpty() && d.lost.size <= SAME_SHEET -> Rescan.Keep(earlier, d.lost)
+        d.lost.isEmpty() && d.gained.size <= SAME_SHEET && b.toChoose(keepFixed(read.marks, was)).isEmpty() -> Rescan.Replace(earlier, d.gained)
+        else -> null
+    }
+}
+
+/** [marks] read now, with the answers the teacher fixed on [was], the earlier scan of the same sheet, kept as they set them. */
+fun keepFixed(marks: List<Mark>, was: List<Mark>): List<Mark> = marks.mapIndexed { i, m -> was.getOrNull(i)?.takeIf { it.fixed } ?: m }
+
+/**
+ * On an exam without a roll, the saved sheet [read] most likely is, scanned again: the same set and nearly the
+ * same answers ([com.omrscanner.app.data.MarksDiff.samePaper]). It's asked about rather than saved twice. One
+ * with exactly the same answers is known before this ([ExamBundle.alreadyScanned]).
+ */
+fun twinOf(b: ExamBundle, read: SheetRead): SheetEntity? =
+    if (b.exam.rollDigits > 0) null
+    else b.sheets.asSequence()
+        .filter { !b.exam.setCode || it.setCode == read.set }
+        .map { it to b.diff(read.marks, b.marks(it)) }
+        .filter { (_, d) -> d.count > 0 && d.samePaper }
+        .minByOrNull { (_, d) -> d.count }?.first
+
 /**
  * How a sheet held back from saving shows over the camera: violet ([ScanPhase.AGAIN]) when its roll's earlier
- * scan is this same sheet (the same answers, or a few read differently), red ([ScanPhase.FIX]) when something on
- * it is to be put right: its roll or set, a question with two answers to choose between, or another student's
- * roll. A set to put right is red even on the same sheet scanned again: it's put right before it replaces that
- * scan. [except]: this same sheet's copy saved before to check, which isn't another scan of it.
+ * scan is this same paper (see [com.omrscanner.app.data.MarksDiff.samePaper]), red ([ScanPhase.FIX]) when
+ * something on it is to be put right: its roll or set, a question with two answers to choose between, or another
+ * student's roll. A set to put right is red even on the same sheet scanned again: it's put right before it
+ * replaces that scan. [except]: this same sheet's copy saved before to check, which isn't another scan of it.
  */
 fun heldLookOf(b: ExamBundle, read: SheetRead, except: Long? = null): ScanPhase {
     if (!b.setOk(read.set)) return ScanPhase.FIX
     val earlier = if (b.rollOk(read.roll)) b.rollTaken(read.roll, except) else null
-    return if (earlier != null && b.answersDiffer(read.marks, b.marks(earlier)) <= SAME_SHEET) ScanPhase.AGAIN else ScanPhase.FIX
+    return if (earlier != null && b.diff(read.marks, b.marks(earlier)).samePaper) ScanPhase.AGAIN else ScanPhase.FIX
+}
+
+/**
+ * What [d], how a sheet held reads against [was], an earlier scan with [read] differing, says about the two:
+ * the same paper, or two. [labels]: the answers' letters. [roll]: the earlier scan has this sheet's roll.
+ */
+fun sameSheetText(d: MarksDiff, read: List<Mark>, was: List<Mark>, labels: List<String>, roll: Boolean): String {
+    fun said(m: Mark) = when {
+        m.v >= 0 -> labels.getOrElse(m.v) { "${m.v + 1}" }
+        m.v == Mark.DOUBLE -> "both " + andList(m.multi.map { labels.getOrElse(it) { "${it + 1}" } })
+        else -> "blank"
+    }
+    val two = if (roll) "two students have this roll filled in. Check the name written on this one." else "another student's sheet."
+    return when {
+        d.count == 0 -> "The same answers: it's the same sheet, scanned again."
+        d.changed.isNotEmpty() -> {
+            val q = d.changed.first()
+            val rest = d.count - 1
+            "Q${q + 1} is ${said(read[q])} here and ${said(was[q])} on that scan" +
+                (if (rest == 1) ", and one more answer differs" else if (rest > 1) ", and $rest more differ" else "") + ": $two"
+        }
+        d.samePaper -> "${qNames(d.all)} read differently: most likely the same sheet."
+        else -> "${plural(d.count, "answer")} read differently: most likely $two"
+    }
 }
 
 /**
  * A sheet held back from saving, shown while the teacher still has it in hand. Its roll and set can be put
  * right, with what's wrong said as they're typed or picked, and on an exam whose teacher chooses on each sheet,
  * the answer that counts for each question with two filled. No two sheets share a roll: when another sheet has
- * this one's, the panel offers to replace that scan (the same student scanned again) or to change the roll
- * (another student's sheet), the likelier first, and it can't be saved beside the other.
+ * this one's, the panel says how their answers differ and offers to replace that scan (the same paper scanned
+ * again) or, for two papers, to change this one's roll or to give it the roll and the other sheet to check, the
+ * likelier first; it can't be saved beside the other.
  * [roll], [set] and [picks]: as the teacher has them now. [look]: its colour, as the screen has it (see [heldLookOf]).
  * [typeRoll]: the roll box opens with the keyboard. [earlier]: this same sheet, saved before to check with its roll
  * or set still wrong: saving puts this reading in its place, so it's no other sheet whose roll this one has.
+ * [onMine]: this paper is the roll's, and the sheet saved with it before is another student's (see
+ * [com.omrscanner.app.data.ExamRepository.takeRoll]). [twin]: on an exam without a roll, the sheet saved before
+ * that this most likely is (see [twinOf]).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -142,6 +234,8 @@ fun SheetCheckPanel(
     picks: Map<Int, Int> = emptyMap(),
     onPick: (question: Int, answer: Int) -> Unit = { _, _ -> },
     earlier: SheetEntity? = null,
+    onMine: (SheetEntity) -> Unit = {},
+    twin: SheetEntity? = null,
 ) {
     // what the panel asks for is settled by what was read, so a field doesn't vanish while it's being typed in
     val askRoll = b.exam.rollDigits > 0 && (!b.rollOk(read.roll) || b.sheetWithRoll(read.roll, except = earlier?.id) != null)
@@ -152,8 +246,10 @@ fun SheetCheckPanel(
     val rollOk = b.rollOk(roll)
     val setOk = b.setOk(set)
     val taken = if (rollOk) b.sheetWithRoll(roll, except = earlier?.id) else null
-    // saved to check later only under a roll no other sheet has
-    val canLater = b.rollTaken(b.rollToKeep(roll, read.roll), except = earlier?.id) == null
+    // the sheet saved before that this one could be: the one with its roll, or without a roll, nearly its answers
+    val other = taken ?: twin
+    // saved to check later only under a roll no other sheet has, and never beside the sheet it's most likely
+    val canLater = b.rollTaken(b.rollToKeep(roll, read.roll), except = earlier?.id) == null && twin == null
     val points = if (setOk) b.points(withPicks(read.marks, picks), b.key(set)) else null
     fun nameOf(st: StudentEntity) = st.name.ifBlank { "Roll ${st.roll}" }
     val focus = remember { FocusRequester() }
@@ -262,50 +358,49 @@ fun SheetCheckPanel(
             }
             val left = choose.filter { it !in picks }.map { "Q${it + 1}" }
             if (left.isNotEmpty()) Text(
-                "Choose one for ${if (left.size == 1) left[0] else left.dropLast(1).joinToString(", ") + " and " + left.last()}, or save it to check later",
+                "Choose one for ${andList(left)}, or save it to check later",
                 color = Warn, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 8.dp),
             )
         }
 
-        // a few answers read differently is the same sheet scanned again; many, another student's
+        // a light mark read on one scan and not the other is the same paper; an answer changed into another, two papers
         var sameSheet = true
-        if (taken != null) {
-            val was = b.marks(taken)
-            val differ = b.answersDiffer(read.marks, was)
-            sameSheet = differ <= SAME_SHEET
-            val earlier = b.points(taken)
+        if (other != null) {
+            val was = b.marks(other)
+            val d = b.diff(read.marks, was)
+            sameSheet = d.samePaper
+            val then = b.points(other)
+            val scores = if (then != null && points != null) "that scan ${b.scoreText(then)}, this one ${b.scoreText(points)}" else null
             Column(Modifier.padding(top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(WarnSoft).padding(12.dp)) {
-                Text("Roll $roll is scanned already", color = Warn, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                Text(
-                    b.nameOf(taken) + if (earlier != null && points != null) " · that scan ${b.scoreText(earlier)}, this one ${b.scoreText(points)}" else "",
-                    color = Ink, fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp),
-                )
-                Text(
-                    when {
-                        differ == 0 -> "The same answers: it's the same sheet, scanned again."
-                        differ <= 3 -> "${plural(differ, "answer")} read differently: most likely the same sheet."
-                        else -> "$differ answers differ: most likely another student's sheet, with this roll filled in."
-                    },
-                    color = Ink, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp),
-                )
+                Text(if (taken != null) "Roll $roll is scanned already" else "Like a sheet scanned already", color = Warn, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                val who = if (taken != null) listOfNotNull(b.nameOf(taken), scores).joinToString(" · ") else scores?.replaceFirstChar { it.uppercase() }
+                if (who != null) Text(who, color = Ink, fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp))
+                Text(sameSheetText(d, read.marks, was, b.layout.optionLabels(), roll = taken != null), color = Ink, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
             }
         }
 
         Spacer(Modifier.height(14.dp))
+        // two papers with one roll: whose is this one, by the name written on it
+        val whose = b.students.firstOrNull { it.roll == roll }?.name?.trim()?.substringBefore(' ')?.takeIf { it.isNotEmpty() } ?: "roll $roll"
         when {
-            taken == null -> PrimaryButton("Save", onSave, enabled = rollOk && setOk && chosen)
+            other == null -> PrimaryButton("Save", onSave, enabled = rollOk && setOk && chosen)
             sameSheet -> {
-                PrimaryButton("Replace the earlier scan", { onReplace(taken) }, enabled = setOk && chosen)
-                SecondaryButton("Change the roll", { typeAnother() }, Modifier.fillMaxWidth().padding(top = 8.dp))
+                PrimaryButton("Replace the earlier scan", { onReplace(other) }, enabled = setOk && chosen)
+                if (taken != null) SecondaryButton("Change the roll", { typeAnother() }, Modifier.fillMaxWidth().padding(top = 8.dp))
+                else SecondaryButton("It's another sheet", onSave, Modifier.fillMaxWidth().padding(top = 8.dp), enabled = setOk && chosen)
             }
             else -> {
                 PrimaryButton("Change the roll", { typeAnother() })
-                SecondaryButton("Replace the earlier scan", { onReplace(taken) }, Modifier.fillMaxWidth().padding(top = 8.dp), enabled = setOk && chosen)
+                SecondaryButton("This one is $whose's", { onMine(other) }, Modifier.fillMaxWidth().padding(top = 8.dp), enabled = setOk && chosen)
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
             if (canLater) TextButton(onClick = onLater, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
                 Text("Save, check later", color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            }
+            // two papers: replacing the earlier scan is seldom right, so it's the smallest choice
+            if (other != null && !sameSheet) TextButton(onClick = { onReplace(other) }, enabled = setOk && chosen, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                Text("Replace that scan", color = if (setOk && chosen) Ink else Muted, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             }
             TextButton(onClick = onDiscard, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
                 Text("Don't save", color = Bad, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)

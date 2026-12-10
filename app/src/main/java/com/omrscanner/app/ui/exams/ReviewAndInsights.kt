@@ -217,8 +217,13 @@ fun ReviewContent(
                 }
             }
         }
+        // a roll read in full that this sheet gave up to another, whose student it is (ExamRepository.takeRoll)
+        val gaveUp = s.roll.isNotEmpty() && s.roll.all { it == '?' } && b.sheetWithRoll(s.rollRead, except = s.id) != null
         val problem = when (issue) {
             IdIssue.ROLL_MISSING -> when {
+                gaveUp -> "Roll ${s.rollRead} is filled in on it, but " +
+                    (b.students.firstOrNull { it.roll == s.rollRead }?.name?.takeIf { it.isNotBlank() }?.let { "it's $it's roll" } ?: "another sheet has it") +
+                    ". Check the name written on this sheet."
                 s.roll.contains('?') && s.rollAlt.isNotEmpty() -> "${filledWords(s.rollAlt)} filled in the roll number."
                 s.roll.length != b.exam.rollDigits || !s.roll.all(Char::isDigit) -> "The roll couldn't be read in full."
                 else -> "Roll ${s.roll} isn't on the student list."

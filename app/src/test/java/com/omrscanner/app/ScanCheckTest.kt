@@ -1,6 +1,7 @@
 package com.omrscanner.app
 
 import com.omrscanner.app.data.ExamBundle
+import com.omrscanner.app.data.Gone
 import com.omrscanner.app.data.IdIssue
 import com.omrscanner.app.data.db.AnswerKeyEntity
 import com.omrscanner.app.data.db.ExamEntity
@@ -11,6 +12,7 @@ import com.omrscanner.app.omr.Mark
 import com.omrscanner.app.omr.MarkCodec
 import com.omrscanner.app.omr.OmrReader
 import com.omrscanner.app.ui.scan.NEITHER
+import com.omrscanner.app.ui.scan.Rescan
 import com.omrscanner.app.ui.scan.ScanPhase
 import com.omrscanner.app.ui.scan.ScanSound
 import com.omrscanner.app.ui.scan.SheetRead
@@ -18,9 +20,13 @@ import com.omrscanner.app.ui.scan.bubbleChoices
 import com.omrscanner.app.ui.scan.filledWords
 import com.omrscanner.app.ui.scan.heldLookOf
 import com.omrscanner.app.ui.scan.heldWay
+import com.omrscanner.app.ui.scan.keepFixed
 import com.omrscanner.app.ui.scan.orList
+import com.omrscanner.app.ui.scan.rescanOf
 import com.omrscanner.app.ui.scan.rollAndSetRight
+import com.omrscanner.app.ui.scan.sameSheetText
 import com.omrscanner.app.ui.scan.savesAsRead
+import com.omrscanner.app.ui.scan.twinOf
 import com.omrscanner.app.ui.scan.wavBytes
 import com.omrscanner.app.ui.scan.withPicks
 import org.junit.Assert.assertEquals
@@ -253,8 +259,122 @@ class ScanCheckTest {
     }
 
     @Test fun anAnswerTheTeacherFixedReadsTheSameScannedAgain() {
-        assertEquals(0, b.answersDiffer(answers, answers.toMutableList().also { it[4] = Mark(1, fixed = true) }))
-        assertEquals(1, b.answersDiffer(answers, answers.toMutableList().also { it[0] = Mark(1) }))
+        assertEquals(0, b.diff(answers, answers.toMutableList().also { it[4] = Mark(1, fixed = true) }).count)
+        assertEquals(1, b.diff(answers, answers.toMutableList().also { it[0] = Mark(1) }).count)
+    }
+
+    private fun with(q: Int, m: Mark, marks: List<Mark> = answers) = marks.toMutableList().also { it[q] = m }
+
+    /**
+     * How a sheet reads against an earlier scan: a light mark seen on one scan only (blank on the other, or one of
+     * two filled, or a rubbed-out mark taken the other way round) can be one paper read twice; one answer changed
+     * into another can't. The earlier scan's answers: A, B, C, blank, B and D.
+     */
+    @Test fun aLightMarkReadOnceIsTheSamePaperAndAChangedAnswerIsAnother() {
+        val more = b.diff(with(3, Mark(2)), answers)
+        assertEquals(listOf(3), more.gained)
+        assertTrue(more.samePaper)
+        assertEquals(listOf(0), b.diff(with(0, Mark(Mark.BLANK)), answers).lost)
+        assertEquals("the lighter of two taken as rubbed out", listOf(4), b.diff(with(4, Mark(1, erased = 3)), answers).faint)
+        assertEquals("blank, then two filled", listOf(3), b.diff(with(3, Mark(Mark.DOUBLE, listOf(0, 2))), answers).faint)
+        assertEquals("a rubbed-out mark and the answer, the other way round", listOf(0), b.diff(listOf(Mark(2, erased = 0)), listOf(Mark(0, erased = 2))).faint)
+        val changed = b.diff(with(0, Mark(3)), answers)
+        assertEquals(listOf(0), changed.changed)
+        assertFalse("A then D: another paper", changed.samePaper)
+        assertEquals("an answer that's neither of the two filled", listOf(4), b.diff(with(4, Mark(0)), answers).changed)
+        assertEquals("rubbed out the same way, or not at all: the same", 0, b.diff(with(0, Mark(0, erased = 2)), answers).count)
+        val many = b.diff(listOf(Mark(Mark.BLANK), Mark(Mark.BLANK), Mark(Mark.BLANK), Mark(3), Mark(Mark.DOUBLE, listOf(1, 3))), answers)
+        assertEquals(listOf(0, 1, 2, 3), many.all)
+        assertFalse("more than three, though none changed", many.samePaper)
+    }
+
+    /**
+     * The same student's sheet scanned again with a light mark read on one scan only: the fuller reading wins,
+     * without asking. Read now and missed before: it takes the earlier scan's place. Read before and missed now:
+     * the earlier scan stays.
+     */
+    @Test fun theFullerReadingWinsWithoutAsking() {
+        fun rescan(marks: List<Mark>, roll: String = "001", set: String = "101", bundle: ExamBundle = b) = rescanOf(bundle, SheetRead(roll, "", set, "", marks))
+        assertEquals(Rescan.Replace(first, listOf(3)), rescan(with(3, Mark(2))))
+        assertEquals(Rescan.Keep(first, listOf(0)), rescan(with(0, Mark(Mark.BLANK))))
+        assertEquals("the same answers", Rescan.Keep(first, emptyList()), rescan(answers))
+        assertNull("an answer changed", rescan(with(0, Mark(3))))
+        assertNull("one read now, another missed", rescan(with(0, Mark(Mark.BLANK), with(3, Mark(2)))))
+        assertNull("two filled read as one", rescan(with(4, Mark(1, erased = 3))))
+        assertNull("another set", rescan(with(3, Mark(2)), set = "102"))
+        assertNull("nobody's roll yet: a new sheet", rescan(with(3, Mark(2)), roll = "002"))
+        assertNull("a digit not read", rescan(with(3, Mark(2)), roll = "0?1"))
+        assertNull("its set still to put right", rescan(with(3, Mark(2)), bundle = b.copy(sheets = listOf(first.copy(setCode = "1?1")))))
+        assertNull("without a roll: two good students' sheets can look like this", rescan(with(3, Mark(2)), roll = "", bundle = b.copy(exam = exam.copy(rollDigits = 0))))
+        val blankFirst = first.copy(marks = MarkCodec.encode(listOf(Mark(Mark.BLANK), Mark(Mark.BLANK), Mark(Mark.BLANK), Mark(Mark.BLANK), Mark(Mark.DOUBLE, listOf(1, 3)))))
+        assertNull("more than three read now", rescan(listOf(Mark(0), Mark(1), Mark(2), Mark(3), Mark(Mark.DOUBLE, listOf(1, 3))), bundle = b.copy(sheets = listOf(blankFirst))))
+
+        // on an exam whose teacher chooses between two answers, one still to choose holds the sheet; one chosen stays as chosen
+        val choosing = b.copy(exam = exam.copy(doubleRule = "review"))
+        assertNull(rescan(with(3, Mark(2)), bundle = choosing))
+        val chose = first.copy(marks = MarkCodec.encode(with(4, Mark(1, fixed = true))))
+        val chosen = choosing.copy(sheets = listOf(chose))
+        assertEquals(Rescan.Replace(chose, listOf(3)), rescan(with(3, Mark(2)), bundle = chosen))
+        assertEquals("the teacher's answer stays", Mark(1, fixed = true), keepFixed(with(3, Mark(2)), chosen.marks(chose))[4])
+        assertEquals(Mark(2), keepFixed(with(3, Mark(2)), chosen.marks(chose))[3])
+    }
+
+    @Test fun theCardSaysWhichQuestionsReadDifferently() {
+        assertEquals("Scanned again: Q4 read this time", Rescan.Replace(first, listOf(3)).note())
+        assertEquals("Scanned again: Q1, Q4 and Q5 read this time", Rescan.Replace(first, listOf(0, 3, 4)).note())
+        assertEquals("Q1 wasn't seen this time; the earlier scan has it", Rescan.Keep(first, listOf(0)).note())
+        assertEquals("Q1 and Q3 weren't seen this time; the earlier scan has them", Rescan.Keep(first, listOf(0, 2)).note())
+        assertNull(Rescan.Keep(first, emptyList()).note())
+    }
+
+    /**
+     * Two good students with one roll differ in only a couple of answers, but letter for letter: two papers, red,
+     * whose is which by the name written on them. A light mark read on one scan only is the same paper, violet.
+     */
+    @Test fun twoGoodStudentsWithOneRollAreTwoPapers() {
+        val labels = listOf("A", "B", "C", "D")
+        val other = with(1, Mark(0), with(0, Mark(3)))
+        assertEquals(ScanPhase.FIX, heldLookOf(b, SheetRead("001", "", "101", "", other)))
+        assertEquals(
+            "Q1 is D here and A on that scan, and one more answer differs: two students have this roll filled in. Check the name written on this one.",
+            sameSheetText(b.diff(other, answers), other, answers, labels, roll = true),
+        )
+        val light = with(4, Mark(1, erased = 3), with(3, Mark(2)))
+        assertEquals(ScanPhase.AGAIN, heldLookOf(b, SheetRead("001", "", "101", "", light)))
+        assertEquals("Q4 and Q5 read differently: most likely the same sheet.", sameSheetText(b.diff(light, answers), light, answers, labels, roll = true))
+        assertEquals("The same answers: it's the same sheet, scanned again.", sameSheetText(b.diff(answers, answers), answers, answers, labels, roll = true))
+        val twoFilled = with(4, Mark(0))
+        assertEquals("Q5 is A here and both B and D on that scan: another student's sheet.", sameSheetText(b.diff(twoFilled, answers), twoFilled, answers, labels, roll = false))
+    }
+
+    /**
+     * Two papers with one roll, and the one in hand is that student's: it takes the roll, and the sheet saved before
+     * gives it up (ExamRepository.takeRoll), its roll unread. That sheet is listed to check, isn't sent, and its
+     * result under the roll comes off the website; the roll is the new sheet's alone.
+     */
+    @Test fun aSheetThatGaveUpItsRollIsListedToCheck() {
+        val gaveUp = first.copy(roll = "???", sentRoll = "001", sentSet = "101", sentScannedAt = 5L)
+        val theirs = first.copy(id = 8)
+        val py = b.copy(exam = exam.copy(pyExamCode = "PHY-1"), sheets = listOf(gaveUp, theirs))
+        assertEquals(IdIssue.ROLL_MISSING, py.idIssue(gaveUp))
+        assertTrue(py.needsCheck(gaveUp))
+        assertNull("not sent until it has its own roll", py.resultRow(gaveUp))
+        assertEquals(listOf(Gone("101", "001", 5L, sheetId = 7)), py.gone)
+        assertNull("the roll is the new sheet's alone", py.idIssue(theirs))
+        assertEquals(8L, py.rollTaken("001")?.id)
+        assertNull("an unread roll is no other sheet's", py.rollTaken("???"))
+    }
+
+    /** On an exam without a roll, a sheet with nearly the answers of one saved before is asked about, not saved twice. */
+    @Test fun aNearMatchWithoutARollIsAskedAbout() {
+        val noRoll = b.copy(exam = exam.copy(rollDigits = 0), sheets = listOf(first.copy(rollRead = "", roll = "")))
+        fun twin(marks: List<Mark>, set: String = "101") = twinOf(noRoll, SheetRead("", "", set, "", marks))
+        assertEquals("a light mark read this time", 7L, twin(with(3, Mark(2)))?.id)
+        assertEquals("one missed this time", 7L, twin(with(0, Mark(Mark.BLANK)))?.id)
+        assertNull("an answer changed: another student's", twin(with(0, Mark(3))))
+        assertNull("exactly the same: known before this", twin(answers))
+        assertNull("another set", twin(with(3, Mark(2)), set = "102"))
+        assertNull("with a roll, it's asked by the roll", twinOf(b, SheetRead("001", "", "101", "", with(3, Mark(2)))))
     }
 
     @Test fun aRollPutRightIsStillTheSameSheet() {
