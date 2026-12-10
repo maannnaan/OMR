@@ -123,11 +123,29 @@ class ExamRepository(private val db: AppDatabase, private val files: FileStore) 
      * screen. [approved]: checked there by the teacher, so it isn't listed to check.
      */
     suspend fun addScan(examId: Long, r: OmrReader.Result, roll: String = r.roll, set: String = r.set, approved: Boolean = false): SheetEntity = withContext(Dispatchers.IO) {
-        val path = files.saveJpeg(r.image, "scans", 82)
-        val s = SheetEntity(examId = examId, rollRead = r.roll, roll = roll, setRead = r.set, setCode = set, marks = MarkCodec.encode(r.marks),
-            rollAlt = r.rollAlt, setAlt = r.setAlt, tilt = r.tilt, rotation = r.rotation, imagePath = path, approved = approved)
+        val s = newSheet(examId, r, roll, set, files.saveJpeg(r.image, "scans", 82), approved)
         s.copy(id = dao.insertSheet(s))
     }
+
+    /**
+     * Sheet [r] is roll [roll]'s, and [from], saved before with that roll, is another student's sheet with it
+     * filled in: [r] is saved under the roll, at once, and [from] keeps its answers and photo but not the roll,
+     * which becomes unread ("???"), so it's listed to check, to be given its own. Its result on the Pythagoras
+     * website, if it went there, comes off, as for any corrected roll.
+     */
+    suspend fun takeRoll(examId: Long, r: OmrReader.Result, roll: String, set: String, from: SheetEntity, approved: Boolean = false): SheetEntity =
+        withContext(Dispatchers.IO) {
+            val path = files.saveJpeg(r.image, "scans", 82)
+            db.withTransaction {
+                dao.sheet(from.id)?.let { cur -> dao.updateSheet(cur.copy(roll = "?".repeat(roll.length), approved = false, uploadedAt = null).keepingSent()) }
+                val s = newSheet(examId, r, roll, set, path, approved)
+                s.copy(id = dao.insertSheet(s))
+            }
+        }
+
+    private fun newSheet(examId: Long, r: OmrReader.Result, roll: String, set: String, path: String?, approved: Boolean) =
+        SheetEntity(examId = examId, rollRead = r.roll, roll = roll, setRead = r.set, setCode = set, marks = MarkCodec.encode(r.marks),
+            rollAlt = r.rollAlt, setAlt = r.setAlt, tilt = r.tilt, rotation = r.rotation, imagePath = path, approved = approved)
 
     /** Saves a sheet changed in review. A changed sheet goes to Lecturer.bd again with the next upload. */
     suspend fun updateSheet(s: SheetEntity) = db.withTransaction { dao.updateSheet(s.copy(uploadedAt = null).keepingSent()) }

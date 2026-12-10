@@ -284,16 +284,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * Saves a sheet from the scan screen under [roll] and [set], then [then] with it (null if it couldn't be saved,
-     * said in a toast). With [replace] it takes that sheet's place: the same student's earlier scan. [approved]:
-     * checked by the teacher on the scan screen. It's saved even if the screen closes meanwhile.
+     * said in a toast). With [replace] it takes that sheet's place: the same student's earlier scan. With [from] it
+     * takes that sheet's roll: another student's sheet with this roll filled in, which is listed to check (see
+     * ExamRepository.takeRoll). [approved]: checked by the teacher on the scan screen. It's saved even if the
+     * screen closes meanwhile.
      */
     fun saveScan(
         examId: Long, r: OmrReader.Result, roll: String, set: String, replace: SheetEntity? = null, approved: Boolean = false,
-        then: (SheetEntity?) -> Unit = {},
+        from: SheetEntity? = null, then: (SheetEntity?) -> Unit = {},
     ) =
         viewModelScope.launch {
             val s = try {
-                if (replace != null) c.exams.rescan(replace, r, roll, set, approved) else c.exams.addScan(examId, r, roll, set, approved)
+                when {
+                    replace != null -> c.exams.rescan(replace, r, roll, set, approved)
+                    from != null -> c.exams.takeRoll(examId, r, roll, set, from, approved)
+                    else -> c.exams.addScan(examId, r, roll, set, approved)
+                }
             } catch (e: Exception) {
                 toast(e.message ?: "Couldn't save the sheet"); null
             }

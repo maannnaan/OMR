@@ -62,6 +62,7 @@ import com.omrscanner.app.ui.scan.KEY_SCANNED
 import com.omrscanner.app.ui.scan.KeyCard
 import com.omrscanner.app.ui.scan.keyCount
 import com.omrscanner.app.ui.scan.keyFromRead
+import com.omrscanner.app.ui.scan.Rescan
 import com.omrscanner.app.ui.scan.ScanOverlay
 import com.omrscanner.app.ui.scan.ScanPhase
 import com.omrscanner.app.ui.scan.ScanPulse
@@ -234,6 +235,13 @@ class ScreensTest {
         ReviewContent(physics, s, physics.marks(s), "Sheet 1 of 18", none, none, none, none, none, none, { _, _ -> }, none, none, none)
     }
 
+    /** A sheet whose roll was another student's (they took it on the scanner): listed to check, to be given its own by the name written on it. */
+    @Test fun sheetGaveUpItsRoll() = shot("7-sheet-roll-given-up") {
+        val s = physics.sheets[3].copy(id = 950, rollRead = physics.sheets[0].roll, roll = "???", rollAlt = "")
+        val b = physics.copy(sheets = physics.sheets + s)
+        ReviewContent(b, s, b.marks(s), "Sheet 19 of 19", none, none, none, none, none, none, { _, _ -> }, none, none, none)
+    }
+
     @Test fun sheetWithDeductions() = shot("7-sheet-pythagoras") {
         val s = weekly.sheets[2]
         ReviewContent(weekly, s, weekly.marks(s), "Sheet 3 of 20", none, none, none, none, none, none, { _, _ -> }, none, none, none)
@@ -388,12 +396,12 @@ class ScreensTest {
     @Composable
     private fun Held(
         read: SheetRead, roll: String, set: String, turn: Int = 0, look: ScanPhase = ScanPhase.FIX, exam: ExamBundle = physics,
-        picks: Map<Int, Int> = emptyMap(), earlier: SheetEntity? = null, pulse: ScanPulse? = null,
+        picks: Map<Int, Int> = emptyMap(), earlier: SheetEntity? = null, pulse: ScanPulse? = null, twin: SheetEntity? = null,
     ) = (if (turn == 0) found else foundSideways).let { squares ->
         ScanOverlay(
             "Physics · Chapter 3 test", "18 of 28 scanned", if (look == ScanPhase.AGAIN) "Scanned already · choose below" else "Fix this sheet below",
             look, squares, Size(1080, 1920), null, true, none, none, guide = foundAspect, turn = turn, pulse = pulse,
-            check = { SheetCheckPanel(exam, read, roll, set, {}, {}, none, {}, none, none, look = look, picks = picks, earlier = earlier) },
+            check = { SheetCheckPanel(exam, read, roll, set, {}, {}, none, {}, none, none, look = look, picks = picks, earlier = earlier, twin = twin) },
         ) { Camera(squares) }
     }
 
@@ -417,18 +425,56 @@ class ScreensTest {
     /** As the roll is typed: whose it is. */
     @Test fun scanCheckRollTyped() = shot("6-scan-check-roll-typed") { Held(SheetRead("02?", "2:13", "103", "", read103), "023", "103") }
 
-    /** Another sheet has this roll, and two answers read differently: the same sheet, violet, so replacing that scan comes first. */
+    /**
+     * Another sheet has this roll, and two light marks read differently (one missed this time, one of two filled
+     * read as one): the same paper, violet, so replacing that scan comes first.
+     */
     @Test fun scanCheckSameRoll() = shot("6-scan-check-same-roll") {
         val earlier = physics.sheets[4]
-        val again = physics.marks(earlier).toMutableList().also { it[5] = Mark(Mark.BLANK); it[9] = Mark((it[9].v + 1).mod(4)) }
+        val again = physics.marks(earlier).toMutableList().also { it[5] = Mark(Mark.BLANK); it[9] = Mark(Mark.DOUBLE, listOf(it[9].v, (it[9].v + 1).mod(4)).sorted()) }
         Held(SheetRead(earlier.roll, "", earlier.setCode, "", again), earlier.roll, earlier.setCode, look = ScanPhase.AGAIN)
     }
 
-    /** The same roll, but most answers differ: another student's sheet, so changing the roll comes first. Never "check later". */
+    /**
+     * The same roll, but answers changed letter for letter: two papers. Changing this one's roll comes first, then
+     * giving it the roll (the other sheet goes to check), and replacing that scan is the smallest choice. Never "check later".
+     */
     @Test fun scanCheckSameRollOtherStudent() = shot("6-scan-check-same-roll-other") {
         val earlier = physics.sheets[4]
         val other = physics.marks(earlier).mapIndexed { i, m -> if (i % 3 == 0 && m.v >= 0) Mark((m.v + 1) % 4) else m }
         Held(SheetRead(earlier.roll, "", earlier.setCode, "", other), earlier.roll, earlier.setCode)
+    }
+
+    /**
+     * On an exam without a roll, a sheet with nearly the answers of one saved before (Q12 read this time): violet,
+     * asked about rather than saved twice.
+     */
+    @Test fun scanCheckLikeASheet() = shot("6-scan-check-like-a-sheet") {
+        val twin = physics.sheets[4].copy(id = 901, rollRead = "", roll = "", setRead = "103", setCode = "103", marks = MarkCodec.encode(read103))
+        val noRoll = physics.copy(exam = physics.exam.copy(rollDigits = 0), sheets = physics.sheets + twin)
+        val again = read103.toMutableList().also { it[11] = Mark(physics.key("103")!![11]) }
+        Held(SheetRead("", "", "103", "", again), "", "103", look = ScanPhase.AGAIN, exam = noRoll, twin = twin)
+    }
+
+    /** The same student's sheet scanned again, a light mark read this time that the first scan missed: it took that scan's place by itself. */
+    @Test fun scanAgainReadMore() = shot("6-scan-again-read-more") {
+        ScanOverlay(
+            "Physics · Chapter 3 test", "19 of 28 scanned", "Done! Put the next sheet", ScanPhase.READ, found, Size(1080, 1920),
+            ScanResultUi("Nusrat Jahan", "Roll 004 · Set 104", "27/30", null, note = Rescan.Replace(physics.sheets[0], listOf(11)).note()), true, none, none,
+            guide = foundAspect, pulse = ScanPulse(1, ScanPulse.Kind.SAVED),
+        ) { Camera(found) }
+    }
+
+    /** Scanned again, with a mark the first scan read missed this time: the earlier scan stays, not saved again. */
+    @Test fun scanAgainReadLess() = shot("6-scan-again-read-less") {
+        ScanOverlay(
+            "Physics · Chapter 3 test", "18 of 28 scanned", "Scanned already · put the next sheet", ScanPhase.AGAIN, found, Size(1080, 1920),
+            ScanResultUi(
+                "Nusrat Jahan", "Roll 004 · Set 104", "26/30", "Scanned already · not saved again",
+                note = Rescan.Keep(physics.sheets[0], listOf(11)).note(), action = "It's another student's",
+            ),
+            true, none, none, guide = foundAspect, pulse = ScanPulse(1, ScanPulse.Kind.AGAIN),
+        ) { Camera(found) }
     }
 
     /** The set code couldn't be read: the sets it could be, with the marks each would give. */

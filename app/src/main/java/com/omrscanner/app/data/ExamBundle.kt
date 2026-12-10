@@ -22,6 +22,24 @@ enum class IdIssue { ROLL_MISSING, ROLL_DUP, SET }
 /** How a sheet went: right, wrong, blank and two-answer questions. They don't overlap. */
 data class Tally(val right: Int, val wrong: Int, val blank: Int, val multi: Int)
 
+/** The few answers that may read differently on the same sheet scanned again. */
+const val SAME_SHEET = 3
+
+/**
+ * How a sheet just read differs from an earlier scan, question by question: [gained], answered now and blank
+ * then (a light mark the earlier scan missed); [lost], answered then and blank now; [faint], two filled on one
+ * scan and one or none of them on the other, or a rubbed-out mark taken the other way round; [changed], one
+ * answer on each scan, not the same. Reading one paper twice can change how a light mark is seen, never turn
+ * one answer into another, so a changed answer means another paper.
+ */
+data class MarksDiff(val gained: List<Int>, val lost: List<Int>, val faint: List<Int>, val changed: List<Int>) {
+    /** Every question that reads differently, in order. */
+    val all: List<Int> get() = (gained + lost + faint + changed).sorted()
+    val count: Int get() = gained.size + lost.size + faint.size + changed.size
+    /** The same paper read again: no answer changed into another, and no more than [SAME_SHEET] read differently. */
+    val samePaper: Boolean get() = changed.isEmpty() && count <= SAME_SHEET
+}
+
 /**
  * A result on the Pythagoras website that the phone no longer has as it is there: a deleted sheet's ([removalId]),
  * or a sheet's under the roll or set it had before they were corrected ([sheetId]). [scannedAt] says which scan,
@@ -131,11 +149,37 @@ data class ExamBundle(
     }
 
     /**
-     * How many of [marks] read differently from [was], an earlier scan's: a few is the same sheet scanned again,
-     * many another student's. An answer the teacher fixed on the earlier scan counts as the same.
+     * How [marks], read now, differ from [was], an earlier scan's, question by question (see [MarksDiff]). An
+     * answer the teacher fixed on the earlier scan counts as the same.
      */
-    fun answersDiffer(marks: List<Mark>, was: List<Mark>): Int =
-        marks.indices.count { i -> was.getOrNull(i).let { w -> w == null || (!w.fixed && w.v != marks[i].v) } }
+    fun diff(marks: List<Mark>, was: List<Mark>): MarksDiff {
+        val gained = mutableListOf<Int>(); val lost = mutableListOf<Int>(); val faint = mutableListOf<Int>(); val changed = mutableListOf<Int>()
+        marks.forEachIndexed { i, now ->
+            val w = was.getOrNull(i)
+            when {
+                w == null -> changed += i
+                w.fixed || (now.v == w.v && (now.v != Mark.DOUBLE || now.multi == w.multi)) -> {}
+                w.v == Mark.BLANK && now.v >= 0 -> gained += i
+                w.v >= 0 && now.v == Mark.BLANK -> lost += i
+                faintly(now, w) -> faint += i
+                else -> changed += i
+            }
+        }
+        return MarksDiff(gained, lost, faint, changed)
+    }
+
+    /**
+     * Whether two readings of one question, not the same, could be one paper's: one blank (two filled seen once),
+     * an answer that's one of the other's two filled, two filled on each sharing a bubble, or a rubbed-out mark
+     * and the answer taken the other way round.
+     */
+    private fun faintly(a: Mark, b: Mark): Boolean = when {
+        a.v == Mark.BLANK || b.v == Mark.BLANK -> true
+        a.v == Mark.DOUBLE && b.v == Mark.DOUBLE -> a.multi.any { it in b.multi }
+        a.v == Mark.DOUBLE -> b.v in a.multi
+        b.v == Mark.DOUBLE -> a.v in b.multi
+        else -> a.erased == b.v || b.erased == a.v
+    }
 
     /**
      * The questions on [marks] with two answers filled that the teacher chooses between on each sheet (the exam's
